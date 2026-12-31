@@ -1,5 +1,7 @@
 # Trawl Carbon Atlas
 
+**[Open the live atlas](https://mtgiguere.github.io/Carbon_Wake/)**
+
 A public, interactive tool mapping the overlap between industrial bottom-trawling
 grounds and seafloor organic-carbon deposition zones — visualizing a **live,
 disputed scientific question** rather than presenting a single settled number.
@@ -60,7 +62,8 @@ all thirteen years 2012–2024 are loaded (the last three via
 `python -m carbon_atlas backfill`); the cumulative footprint reads floor
 52.9 %, union 61.7 %, ceiling 65.2 % of the mapped seabed. **2026-12-31:** every cell has a shareable link
 (`/?cell=5390,764&year=2024`) that opens it with its numbers and sources
-(IDEAS #7). Next: the VM.
+(IDEAS #7). The atlas also runs with
+no server at all, as plain files on GitHub Pages (docs/STATIC_SPIKE.md).
 
 ## Getting started (dev)
 

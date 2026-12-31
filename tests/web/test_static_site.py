@@ -170,3 +170,42 @@ def test_the_atlas_works_from_plain_files(site, serve_folder):
         # Only the never-computed summaries are absent; no tile was guessed at.
         assert all(url.endswith(("footprint.json", "zone-contrast.json")) for url in missing)
         browser.close()
+
+
+def test_the_page_alone_can_be_written_without_a_database(tmp_path):
+    """Publishing rebuilds the page from the repository and adds the data that
+    was exported earlier, so the page must need no database: this DSN answers
+    nothing. Run as its own process, as the publishing workflow does."""
+    import subprocess
+    import sys
+
+    out = tmp_path / "site"
+    flags = ["--page-only", "--dsn", "postgresql://nobody:x@127.0.0.1:1/none"]
+    done = subprocess.run(
+        [sys.executable, "-m", "carbon_atlas", "export-static", str(out), *flags],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert done.returncode == 0, done.stderr
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert "data-static" in page
+    for asset in ("static/atlas.js", "static/cells.js", "static/vendor/maplibre/maplibre-gl.js"):
+        assert f'"{asset}"' in page
+        assert (out / asset).is_file()
+    assert not (out / "api").exists()
+
+
+def test_the_page_alone_is_the_page_of_a_full_export(site, tmp_path):
+    out = tmp_path / "page"
+    assert main(["export-static", str(out), "--page-only"]) == 0
+
+    def files(root):
+        return {
+            p.relative_to(root).as_posix(): p.read_bytes()
+            for p in root.rglob("*")
+            if p.is_file() and not p.is_relative_to(root / "api")
+        }
+
+    assert files(out) == files(site)

@@ -81,22 +81,33 @@ def _write(path: Path, data: bytes) -> None:
     path.write_bytes(data)
 
 
+def _refuse_occupied(out: Path) -> None:
+    """Stale files must not mix in, and nobody's files are deleted to make room."""
+    if out.exists() and any(out.iterdir()):
+        raise ValueError(f"{out} is not empty; export into a new folder")
+
+
+def export_page(fetch: Callable[[str], bytes | None], out: Path) -> None:
+    """Write only the page and its assets. Needs no database: publishing
+    rebuilds the page from the repository and adds data exported earlier."""
+    _refuse_occupied(out)
+    _write(out / "index.html", _static_page(fetch("/")).encode("utf-8"))
+    shutil.copytree(_STATIC_ASSETS, out / "static")
+
+
 def export_static(
     conn: psycopg.Connection,
     fetch: Callable[[str], bytes | None],
     out: Path,
     say: Callable[[str], None],
 ) -> None:
-    """Write the whole site into ``out``, which must be absent or empty: stale
-    files must not mix in, and nobody's files are deleted to make room."""
-    if out.exists() and any(out.iterdir()):
-        raise ValueError(f"{out} is not empty; export into a new folder")
+    """Write the whole site, page and data, into ``out``: absent or empty."""
+    _refuse_occupied(out)
     runs = _newest_run_per_year(conn)
     if not runs:
         raise ValueError("no ETL runs in the database; nothing to export")
 
-    _write(out / "index.html", _static_page(fetch("/")).encode("utf-8"))
-    shutil.copytree(_STATIC_ASSETS, out / "static")
+    export_page(fetch, out)
 
     paths = ["runs", "presets", "footprint", "zones/wind-farms"]
     for run in runs:

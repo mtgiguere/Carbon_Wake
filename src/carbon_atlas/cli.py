@@ -106,6 +106,9 @@ def build_parser() -> argparse.ArgumentParser:
     static.add_argument(
         "--dsn", default=DEFAULT_DSN, help="PostGIS DSN (default: $CARBON_ATLAS_DB_URL)"
     )
+    static.add_argument(
+        "--page-only", action="store_true", help="the page without its data; needs no database"
+    )
     static.set_defaults(func=_export_static)
 
     for sub in (etl, fetch, footprint, zones, contrasts, backfill):
@@ -238,7 +241,7 @@ def _export_static(args: argparse.Namespace) -> int:
     from django.db import connection
     from django.test import Client
 
-    from carbon_atlas.static_site import export_static
+    from carbon_atlas.static_site import export_page, export_static
 
     client = Client(SERVER_NAME="localhost")
 
@@ -246,6 +249,9 @@ def _export_static(args: argparse.Namespace) -> int:
         response = client.get(path)
         return None if response.status_code == 404 else response.content
 
+    if args.page_only:
+        export_page(fetch, args.out)
+        return 0
     connection.ensure_connection()
     export_static(connection.connection, fetch, args.out, _say)
     return 0

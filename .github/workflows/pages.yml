@@ -1,0 +1,62 @@
+name: Publish the static atlas
+
+# https://mtgiguere.github.io/Carbon_Wake/ - no server, no cost.
+#
+# The page is rebuilt from this repository; the data was exported from the
+# working database with `python -m carbon_atlas export-static` and is kept as
+# a release download, never in git history. To publish new data, see
+# DEPLOY.md "The free static site".
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - pyproject.toml
+      - .github/workflows/pages.yml
+      - .github/site-data.sha256
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+env:
+  DATA_RELEASE: site-data-2026-12-31
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the page
+        run: |
+          pip install .
+          python -m carbon_atlas export-static site --page-only
+
+      - name: Add the exported data, verified against the committed checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$DATA_RELEASE" --pattern atlas-data.tar
+          sha256sum --check .github/site-data.sha256
+          tar -xf atlas-data.tar -C site
+          test -s site/api/runs.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

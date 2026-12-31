@@ -5,6 +5,27 @@
 > stack: PostGIS + the web image (gunicorn/WhiteNoise) + Caddy (automatic
 > TLS), per PROJECT_SPEC's deliberate single-VM, no-managed-services choice.
 
+## The free static site
+
+<https://mtgiguere.github.io/Carbon_Wake/> is the atlas as plain files on
+GitHub Pages: no server, no cost (docs/STATIC_SPIKE.md). The rest of this
+document is for the live Django/PostGIS stack on a VM.
+
+- **Page changes** publish themselves when they reach `main`
+  (`.github/workflows/pages.yml`).
+- **New data** is exported on the machine with the database, then attached to
+  a new release:
+
+```sh
+python -m carbon_atlas export-static /path/to/new-folder      # ~15 minutes for 13 years
+tar -cf atlas-data.tar -C /path/to/new-folder api
+sha256sum atlas-data.tar > .github/site-data.sha256
+```
+
+  Create a release tagged `site-data-<date>` with `atlas-data.tar` attached,
+  set `DATA_RELEASE` in the workflow to that tag, and merge both changes. The
+  workflow refuses data that does not match the committed checksum.
+
 ## What you need
 
 - A small VM (2 GB RAM is plenty at portfolio traffic) with Docker + the
