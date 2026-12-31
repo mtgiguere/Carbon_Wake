@@ -28,3 +28,31 @@ def _empty_etl_tables(request):
         " TRUNCATE reference_zone RESTART IDENTITY"
     )
     yield
+
+
+@pytest.fixture
+def serve_folder():
+    """Serve a folder's PARENT with a bare file server, so the site sits one
+    path down, as it does on GitHub Pages. Returns the site's URL."""
+    import threading
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+    class Quiet(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    servers = []
+
+    def serve(folder) -> str:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(folder.parent)))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        servers.append((server, thread))
+        return f"http://127.0.0.1:{server.server_port}/{folder.name}/"
+
+    yield serve
+    for server, thread in servers:
+        server.shutdown()
+        server.server_close()
+        thread.join()

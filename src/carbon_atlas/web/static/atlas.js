@@ -11,6 +11,8 @@
  *   window.__atlasIdle              — true once the map has fully rendered
  *   window.__atlas.map              — the MapLibre map
  *   window.__atlas.hasOverlay       — overlay layers exist
+ *   window.__atlas.runs             — every run the site knows
+ *   window.__atlas.data             — {cell(run, key), area(run, box)}: live or from files
  *   window.__atlas.currentRun       — the run being displayed
  *   window.__atlas.estimate         — the estimate on the panel (region, or the drawn area's)
  *   window.__atlas.regionEstimate   — the current run's whole-region estimate
@@ -31,6 +33,81 @@
 
   var params = new URLSearchParams(window.location.search);
   var statusBox = document.getElementById("status");
+
+  /* ---------- where the data comes from ---------- */
+
+  // The exported site (docs/STATIC_SPIKE.md) is plain files under any path:
+  // the same responses, saved as .json beside the page.
+  var isStatic = document.documentElement.hasAttribute("data-static");
+
+  function api(path) {
+    return isStatic ? "api/" + path + ".json" : "/api/" + path + "/";
+  }
+
+  // Static tiles are stored gzipped and most file hosts do not say so, so the
+  // page unpacks them itself, unless a host already did (the magic bytes tell).
+  function unpack(buffer) {
+    var head = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+    if (head[0] !== 0x1f || head[1] !== 0x8b) return Promise.resolve(buffer);
+    var stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).arrayBuffer();
+  }
+
+  // Each run ships the list of its tiles; one not listed is empty sea, and is
+  // never requested. A listed tile that fails to load is an error, not sea.
+  var tileIndexes = {};
+
+  function tileIndex(runId) {
+    if (!tileIndexes[runId]) {
+      tileIndexes[runId] = fetch(api("runs/" + runId + "/tiles"))
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (keys) { return new Set(keys); });
+      tileIndexes[runId].catch(function () { delete tileIndexes[runId]; });
+    }
+    return tileIndexes[runId];
+  }
+
+  if (isStatic) {
+    maplibregl.addProtocol("atlas", function (request, abort) {
+      var parts = request.url.replace("atlas://", "").split("/");
+      var runId = parts.shift(), key = parts.join("/");
+      return tileIndex(runId).then(function (index) {
+        if (!index.has(key)) return { data: new ArrayBuffer(0) };
+        return fetch("api/runs/" + runId + "/tiles/" + key + ".mvt.gz", { signal: abort.signal })
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+          .then(unpack)
+          .then(function (data) { return { data: data }; });
+      });
+    });
+  }
+
+  function json(response) {
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.json();
+  }
+
+  // The two questions a visitor can ask: one cell, one box. The API answers
+  // them live; cells.js answers them the same way from files.
+  var data = isStatic ? window.AtlasCells({
+    json: function (path) { return fetch(api(path)).then(json); },
+    bytes: function (path) {
+      return fetch("api/" + path)
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+        .then(unpack);
+    },
+  }) : {
+    cell: function (run, key) {
+      return fetch("/api/runs/" + run.id + "/cell/?cell=" + encodeURIComponent(key))
+        .then(function (r) {
+          if (!r.ok && r.status !== 400 && r.status !== 404) throw new Error("HTTP " + r.status);
+          return r.json().then(function (body) { return { status: r.status, body: body }; });
+        });
+    },
+    area: function (run, box) {
+      var query = [box.lon_min, box.lat_min, box.lon_max, box.lat_max].join(",");
+      return fetch("/api/runs/" + run.id + "/estimate/?bbox=" + query).then(json);
+    },
+  };
 
   /* ---------- helpers ---------- */
 
@@ -105,9 +182,11 @@
     removeOverlay();
     map.addSource("cells", {
       type: "vector",
-      tiles: [window.location.origin + "/api/runs/" + runId + "/tiles/{z}/{x}/{y}.mvt"],
+      tiles: [isStatic
+        ? "atlas://" + runId + "/{z}/{x}/{y}"
+        : window.location.origin + "/api/runs/" + runId + "/tiles/{z}/{x}/{y}.mvt"],
       minzoom: 0,
-      maxzoom: 14,
+      maxzoom: isStatic ? 8 : 14,  // static cell tiles stop at z8 and overzoom
     });
     map.addLayer({
       id: "cells-unmapped",
@@ -165,6 +244,8 @@
 
   window.__atlas = {
     map: map,
+    data: data,
+    runs: [],
     hasOverlay: false,
     currentRun: null,
     estimate: null,
@@ -361,7 +442,7 @@
     box.hidden = false;
   }
 
-  fetch("/api/footprint/")
+  fetch(api("footprint"))
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (fp) {
       window.__atlas.footprint = fp;
@@ -448,9 +529,7 @@
   }
 
   function fetchAreaEstimate(run, bbox) {
-    var query = [bbox.lon_min, bbox.lat_min, bbox.lon_max, bbox.lat_max].join(",");
-    return fetch("/api/runs/" + run.id + "/estimate/?bbox=" + query)
-      .then(function (r) { return r.json(); })
+    return data.area(run, bbox)
       .then(function (estimate) {
         window.__atlas.area = { bbox: bbox, estimate: estimate };
         renderEstimate(estimate);
@@ -585,11 +664,7 @@
     var run = window.__atlas.currentRun;
     var request = ++cellRequest;
     selectedCell = key;  // from the click on, so a year change mid-request keeps the pick
-    return fetch("/api/runs/" + run.id + "/cell/?cell=" + encodeURIComponent(key))
-      .then(function (r) {
-        if (!r.ok && r.status !== 400 && r.status !== 404) throw new Error("HTTP " + r.status);
-        return r.json().then(function (body) { return { status: r.status, body: body }; });
-      })
+    return data.cell(run, key)
       .then(function (answer) {
         if (request !== cellRequest) return;
         if (answer.status === 400) {
@@ -649,7 +724,7 @@
       run.cells_unmapped.toLocaleString("en-US") +
       " on unmapped seafloor (shown grey — unknown, not zero)";
     statusBox.textContent = runStatus;
-    fetch("/api/runs/" + run.id + "/estimate/")
+    fetch(api("runs/" + run.id + "/estimate"))
       .then(function (r) { return r.json(); })
       .then(function (estimate) {
         window.__atlas.regionEstimate = estimate;
@@ -657,7 +732,7 @@
         renderEstimate(estimate);
       })
       .catch(function (error) { statusBox.textContent = "failed to load estimate: " + error; });
-    fetch("/api/runs/" + run.id + "/zone-contrast/")
+    fetch(api("runs/" + run.id + "/zone-contrast"))
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (zc) { window.__atlas.zoneContrast = zc; renderZoneContrast(zc); })
       .catch(function () { window.__atlas.zoneContrast = null; renderZoneContrast(null); });
@@ -706,20 +781,21 @@
   }
 
   map.on("load", function () {
-    fetch("/api/zones/wind-farms/")
+    fetch(api("zones/wind-farms"))
       .then(function (r) { return r.json(); })
       .then(function (collection) {
         window.__atlas.zones = collection;
         if (collection.count > 0) addZones(collection);
       })
       .catch(function (error) { statusBox.textContent = "failed to load reference zones: " + error; });
-    fetch("/api/runs/")
+    fetch(api("runs"))
       .then(function (r) { return r.json(); })
       .then(function (body) {
         if (!body.runs.length) {
           statusBox.textContent = "no ETL runs in the database yet";
           return;
         }
+        window.__atlas.runs = body.runs;
         wireYears(body.runs);
       })
       .catch(function (error) { statusBox.textContent = "failed to load runs: " + error; });
