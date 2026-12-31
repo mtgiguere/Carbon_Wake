@@ -241,3 +241,16 @@ def test_drawing_an_area_works_from_files(page, runs):
     assert "mapped cells" in text
     page.locator("#caveats summary").click()
     assert "displace" in page.locator("#caveats").inner_text().lower()
+
+
+def test_a_block_that_failed_to_load_is_asked_for_again(page, runs):
+    """One dropped connection must not leave a cell unanswerable until reload."""
+    _open(page)
+    ask = (
+        "id => window.__atlas.data.cell(window.__atlas.runs.find(r => r.id === id), '5404,704')"
+        ".then(answer => answer.status, () => 'failed')"
+    )
+    page.route("**/blocks/54/7.bin.gz", lambda route: route.abort())
+    assert page.evaluate(ask, runs[2024]) == "failed"
+    page.unroute("**/blocks/54/7.bin.gz")
+    assert page.evaluate(ask, runs[2024]) == 200

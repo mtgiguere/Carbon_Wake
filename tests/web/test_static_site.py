@@ -106,6 +106,13 @@ def test_the_tile_index_lists_exactly_the_tiles_on_disk(site, runs):
     assert 50.0 in hours
 
 
+def test_the_same_data_always_exports_to_the_same_bytes(site):
+    """The published data is pinned by checksum, so no file may carry the time
+    it was compressed (gzip header bytes 4 to 7)."""
+    for kind in ("*.mvt.gz", "*.bin.gz"):
+        assert {path.read_bytes()[4:8] for path in site.rglob(kind)} == {bytes(4)}, kind
+
+
 def test_an_occupied_folder_is_refused_and_left_alone(runs, tmp_path, capsys):
     """No stale files mixed into a new site, and nobody's files deleted."""
     (tmp_path / "keep.txt").write_text("mine", encoding="utf-8")
