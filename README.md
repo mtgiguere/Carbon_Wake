@@ -1,6 +1,9 @@
 # Trawl Carbon Atlas
 
-**[Open the live atlas](https://mtgiguere.github.io/Carbon_Wake/)**
+**[Open the live atlas](https://mtgiguere.github.io/Carbon_Wake/)**, or go
+straight to [the guided tour](https://mtgiguere.github.io/Carbon_Wake/?tour=1).
+
+[![Hours of trawling per square kilometer in the North Sea, 2024, standing as columns](src/carbon_atlas/web/static/social.jpg)](https://mtgiguere.github.io/Carbon_Wake/?tour=1)
 
 A public, interactive tool mapping the overlap between industrial bottom-trawling
 grounds and seafloor organic-carbon deposition zones — visualizing a **live,

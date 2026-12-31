@@ -75,3 +75,22 @@ def test_every_referenced_asset_resolves_through_staticfiles(page):
     ):
         assert f"/static/{path}" in page
         assert finders.find(path), f"staticfiles cannot locate {path}"
+
+
+def test_a_shared_link_previews_with_a_picture_that_is_really_served(page, client):
+    """Social sites fetch the picture from the published address; the same
+    file must exist here, at the size the tags promise."""
+    import io
+    import re
+
+    from PIL import Image
+
+    tags = dict(re.findall(r'<meta property="(og:[a-z:]+)" content="([^"]+)"', page))
+    published = "https://mtgiguere.github.io/Carbon_Wake/"
+    assert tags["og:url"] == published
+    assert tags["og:title"] and tags["og:description"] and tags["og:image:alt"]
+    assert tags["og:image"].startswith(published + "static/")
+    response = client.get(tags["og:image"].replace(published, "/"))
+    assert response.status_code == 200
+    picture = Image.open(io.BytesIO(b"".join(response.streaming_content)))
+    assert [str(side) for side in picture.size] == [tags["og:image:width"], tags["og:image:height"]]

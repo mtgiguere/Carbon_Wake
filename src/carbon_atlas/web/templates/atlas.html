@@ -5,6 +5,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Trawl Carbon Atlas</title>
+  <meta name="description" content="Thirteen years of North Sea trawling over the carbon in the seabed, and a scientific dispute you can explore yourself. Every number cited." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://mtgiguere.github.io/Carbon_Wake/" />
+  <meta property="og:title" content="Scientists can't agree what this does to the climate" />
+  <meta property="og:description" content="Thirteen years of North Sea trawling, and two readings of the science that differ 1,000-fold. Explore both." />
+  <meta property="og:image" content="https://mtgiguere.github.io/Carbon_Wake/static/social.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A map of the North Sea with hours of trawling per square kilometer standing as columns, tallest along the Dutch and German coast" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="{% static 'vendor/maplibre/maplibre-gl.css' %}" />
   <style>
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
@@ -31,8 +41,65 @@
     .cell-popup { font-size: 12px; line-height: 1.45; color: #222; }
     .cell-popup .fine { font-size: 11px; color: #666; }
     #status { margin-top: 8px; color: #666; }
+    #panel .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    #panel-toggle { display: none; }
+    .quiet { background: none; border: 0; padding: 0; color: #1b4f72; font: inherit; font-size: 12px;
+      text-decoration: underline; cursor: pointer; }
+    .greeting #panel, .touring #panel, .touring .maplibregl-popup { display: none; }
+
+    #intro {
+      position: absolute; inset: 0; z-index: 4; display: flex; align-items: center;
+      padding: 6vw; box-sizing: border-box; color: #fff;
+      background: linear-gradient(100deg, rgba(6, 22, 34, 0.94) 0%, rgba(6, 22, 34, 0.82) 45%, rgba(6, 22, 34, 0.25) 100%);
+    }
+    #intro > div { max-width: 640px; }
+    #intro .kicker { font-size: 14px; color: #f7b267; }
+    #intro h1 { font-size: clamp(30px, 5.2vw, 56px); line-height: 1.08; margin: 10px 0 18px; font-weight: 700; }
+    #intro p { font-size: clamp(16px, 1.6vw, 20px); line-height: 1.5; margin: 0 0 28px; color: #d9e4ea; }
+    #intro strong { color: #fff; }
+    #intro .fine { font-size: 13px; margin: 26px 0 0; color: #a9bcc7; }
+    #intro a { color: #fff; }
+
+    .cta { font: inherit; font-size: 16px; font-weight: 600; padding: 12px 22px; border-radius: 6px;
+      border: 1px solid #f46d43; background: #f46d43; color: #1a0d06; cursor: pointer; }
+    .cta.second { background: transparent; border-color: rgba(255, 255, 255, 0.6); color: #fff; }
+    .cta:focus-visible, #tour button:focus-visible { outline: 3px solid #fee08b; outline-offset: 2px; }
+
+    #tour {
+      position: absolute; z-index: 3; left: 24px; bottom: 48px; width: min(440px, calc(100vw - 48px));
+      max-height: calc(100vh - 96px); overflow-y: auto; box-sizing: border-box; padding: 20px 22px;
+      background: rgba(6, 22, 34, 0.92); color: #e8eff3; border-radius: 10px; line-height: 1.5; font-size: 15px;
+    }
+    #tour h2 { font-size: 23px; line-height: 1.2; margin: 0 0 10px; color: #fff; }
+    #tour p { margin: 0 0 10px; }
+    #tour .fine { font-size: 12.5px; color: #a9bcc7; }
+    #tour a { color: #fee08b; }
+    #tour-year { font-size: 60px; line-height: 1; font-weight: 700; color: #fee08b; margin: 4px 0 10px;
+      font-variant-numeric: tabular-nums; }
+    #tour .tour-end { margin: 0 0 14px; }
+    #tour .figure { font-size: 17px; font-weight: 600; color: #fff; }
+    #tour .track { height: 14px; margin-top: 5px; background: rgba(255, 255, 255, 0.1); }
+    #tour .bar { height: 100%; background: #f46d43; }
+    #tour .nav { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; }
+    #tour .nav button { font: inherit; padding: 8px 14px; border-radius: 6px; cursor: pointer;
+      background: transparent; border: 1px solid rgba(255, 255, 255, 0.4); color: #fff; }
+    #tour .nav button:disabled { opacity: 0.35; cursor: default; }
+    #tour .nav #tour-next { background: #f46d43; border-color: #f46d43; color: #1a0d06; font-weight: 600; }
+    #tour .nav #tour-leave { margin-left: auto; border-color: transparent; }
+    #intro[hidden], #tour[hidden] { display: none; }
+
+    @media (max-width: 640px) {
+      #panel { left: 8px; right: 8px; top: 8px; max-width: none; }
+      #panel-toggle { display: inline; }
+      #panel:not(.open) > :not(.head):not(#link-notice):not(#status) { display: none; }
+      #intro { background: rgba(6, 22, 34, 0.88); }
+      #intro .cta { width: 100%; margin-bottom: 10px; }
+      #tour { left: 8px; right: 8px; bottom: 44px; width: auto; max-height: 55vh; padding: 14px 16px; }
+      #tour-year { font-size: 44px; }
+    }
+
     #attrib {
-      position: absolute; bottom: 0; left: 0; right: 0; z-index: 2;
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 5;
       background: rgba(255, 255, 255, 0.9); font-size: 11px; color: #333;
       padding: 4px 8px; text-align: center;
     }
@@ -41,7 +108,13 @@
 <body>
   <div id="map"></div>
   <div id="panel">
-    <h1>Trawl Carbon Atlas — North Sea</h1>
+    <div class="head">
+      <h1>Trawl Carbon Atlas — North Sea</h1>
+      <span>
+        <button id="tour-again" class="quiet">Tour</button>
+        <button id="panel-toggle" class="quiet" aria-expanded="false">Details</button>
+      </span>
+    </div>
     <div class="label">Effort layer: {{ effort_layer_label }}</div>
     <div id="legend">
       <div><span class="swatch" style="background:#fee08b"></span>lighter trawling on mapped carbon (h/km²)</div>
@@ -91,6 +164,28 @@
       </details>
     </div>
   </div>
+  <section id="intro" hidden aria-labelledby="intro-title">
+    <div>
+      <div class="kicker">Trawl Carbon Atlas, North Sea</div>
+      <h1 id="intro-title">Scientists can't agree what this does to the climate.</h1>
+      <p>Fishing nets dragged across the seabed stir up carbon that settled there long ago.
+        Two readings of the published science differ on the CO₂ by <strong id="intro-factor"></strong>.
+        See both, on real ships, year by year.</p>
+      <button id="intro-tour" class="cta">Take the tour</button>
+      <button id="intro-explore" class="cta second">Explore the map</button>
+      <p class="fine">Every number is cited. <a href="https://github.com/mtgiguere/Carbon_Wake">Built in the open by mtgiguere</a>.</p>
+    </div>
+  </section>
+  <section id="tour" hidden aria-label="Guided tour">
+    <div id="tour-body" aria-live="polite"></div>
+    <p class="fine">Effort layer: {{ effort_layer_label }}</p>
+    <div class="nav">
+      <button id="tour-back">Back</button>
+      <button id="tour-next">Next</button>
+      <span id="tour-count"></span>
+      <button id="tour-leave">Leave tour</button>
+    </div>
+  </section>
   <div id="attrib">
     Effort: Powered by Global Fishing Watch (CC BY-NC 4.0) &middot;
     Seafloor carbon: Diesing et&nbsp;al. 2021, PANGAEA (CC-BY-4.0) &middot;
@@ -99,5 +194,6 @@
   <script src="{% static 'vendor/maplibre/maplibre-gl.js' %}"></script>
   <script src="{% static 'cells.js' %}"></script>
   <script src="{% static 'atlas.js' %}"></script>
+  <script src="{% static 'tour.js' %}"></script>
 </body>
 </html>

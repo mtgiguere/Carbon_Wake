@@ -171,6 +171,30 @@
     attributionControl: { compact: false },
   });
 
+  // A run's cells as a tile source: the overlay's, and the tour's.
+  function cellSource(runId) {
+    return {
+      type: "vector",
+      tiles: [isStatic
+        ? "atlas://" + runId + "/{z}/{x}/{y}"
+        : window.location.origin + "/api/runs/" + runId + "/tiles/{z}/{x}/{y}.mvt"],
+      minzoom: 0,
+      maxzoom: isStatic ? 8 : 14,  // static cell tiles stop at z8 and overzoom
+    };
+  }
+
+  // Hours per km2 of seabed, so one ramp is honest at every zoom — low-zoom
+  // tiles are 0.1-degree aggregates, high-zoom tiles are the 0.01-degree
+  // cells, and both carry their true area.
+  var densityColor = [
+    "interpolate",
+    ["linear"],
+    ["/", ["get", "fishing_hours"], ["get", "area_km2"]],
+    0, "#fee08b",
+    20, "#f46d43",
+    80, "#a50026",
+  ];
+
   function removeOverlay() {
     ["cells-mapped", "cells-unmapped"].forEach(function (id) {
       if (map.getLayer(id)) map.removeLayer(id);
@@ -180,14 +204,7 @@
 
   function addOverlay(runId) {
     removeOverlay();
-    map.addSource("cells", {
-      type: "vector",
-      tiles: [isStatic
-        ? "atlas://" + runId + "/{z}/{x}/{y}"
-        : window.location.origin + "/api/runs/" + runId + "/tiles/{z}/{x}/{y}.mvt"],
-      minzoom: 0,
-      maxzoom: isStatic ? 8 : 14,  // static cell tiles stop at z8 and overzoom
-    });
+    map.addSource("cells", cellSource(runId));
     map.addLayer({
       id: "cells-unmapped",
       type: "fill",
@@ -202,20 +219,7 @@
       source: "cells",
       "source-layer": "cells",
       filter: ["to-boolean", ["get", "mapped"]],
-      paint: {
-        // Hours per km2 of seabed, so one ramp is honest at every zoom —
-        // low-zoom tiles are 0.1-degree aggregates, high-zoom tiles are the
-        // 0.01-degree cells, and both carry their true area.
-        "fill-color": [
-          "interpolate",
-          ["linear"],
-          ["/", ["get", "fishing_hours"], ["get", "area_km2"]],
-          0, "#fee08b",
-          20, "#f46d43",
-          80, "#a50026",
-        ],
-        "fill-opacity": 0.75,
-      },
+      paint: { "fill-color": densityColor, "fill-opacity": 0.75 },
     });
     // Reference zones stay on top of the effort cells across run switches.
     if (map.getLayer("zones-fill")) { map.moveLayer("zones-fill"); map.moveLayer("zones-outline"); }
@@ -240,12 +244,22 @@
     var toggle = document.getElementById("zones-toggle");
     toggle.addEventListener("change", function () { window.__atlas.setZonesVisible(toggle.checked); });
     document.getElementById("zones-control").hidden = false;
+    // The farms may arrive after a tour has started; it shows them when it ends.
+    if (document.body.classList.contains("touring")) window.__atlas.setZonesVisible(false);
   }
 
   window.__atlas = {
     map: map,
     data: data,
     runs: [],
+    years: [],                 // loaded years, oldest first
+    runForYear: null,          // (year) -> the run shown for it
+    selectYear: null,          // (year) -> show it, slider and all
+    el: el,
+    co2Text: co2Text,
+    unitsText: unitsText,
+    cellSource: cellSource,
+    densityColor: densityColor,
     hasOverlay: false,
     currentRun: null,
     estimate: null,
@@ -264,6 +278,10 @@
       });
     },
   };
+
+  // Settles once a run is on the map; the tour starts from there.
+  var markReady;
+  window.__atlas.ready = new Promise(function (resolve) { markReady = resolve; });
 
   map.on("idle", function () { window.__atlasIdle = true; });
   map.on("render", function () { window.__atlasIdle = false; });
@@ -769,7 +787,16 @@
       });
       document.getElementById("year-control").hidden = false;
     }
+    window.__atlas.years = years;
+    window.__atlas.runForYear = function (year) { return byYear[year]; };
+    window.__atlas.selectYear = function (year) {
+      if (window.__atlas.currentRun.effort_year === year) return;
+      var slider = document.getElementById("year-slider");
+      slider.value = years.indexOf(year);
+      slider.dispatchEvent(new Event("input"));
+    };
     selectRun(initial);
+    markReady();
     if (!yearLoaded) {
       // Another year's numbers must not stand in for the ones the link named.
       showNotice("This link asks for year " + askedYear + ", which is not loaded (available: " +
@@ -779,6 +806,14 @@
       openCell(params.get("cell"), true);
     }
   }
+
+  // On a phone the panel folds to its title so the map can be seen.
+  var panelToggle = document.getElementById("panel-toggle");
+  panelToggle.addEventListener("click", function () {
+    var open = document.getElementById("panel").classList.toggle("open");
+    panelToggle.setAttribute("aria-expanded", String(open));
+    panelToggle.textContent = open ? "Hide" : "Details";
+  });
 
   map.on("load", function () {
     fetch(api("zones/wind-farms"))
