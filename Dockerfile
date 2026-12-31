@@ -12,9 +12,9 @@ WORKDIR /app
 # NOT possible with a src layout + pyproject alone; keep it simple and honest:
 # copy, install, run. The image rebuilds in ~a minute; this project optimizes
 # for auditability over build cleverness.
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md constraints.txt ./
 COPY src ./src
-RUN pip install --no-cache-dir . gunicorn
+RUN pip install --no-cache-dir -c constraints.txt . gunicorn
 
 COPY manage.py docker-entrypoint.py ./
 

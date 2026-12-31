@@ -11,7 +11,7 @@
 GitHub Pages: no server, no cost (docs/STATIC_SPIKE.md). The rest of this
 document is for the live Django/PostGIS stack on a VM.
 
-- **Page changes** publish themselves when they reach `main`
+- **Page changes** publish themselves once CI passes on `main`
   (`.github/workflows/pages.yml`).
 - **New data** is exported on the machine with the database, then attached to
   a new release:

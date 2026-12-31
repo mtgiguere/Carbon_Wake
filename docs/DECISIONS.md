@@ -606,3 +606,33 @@ an exception is still a human's pull request; the workflow only says when.
 (c) GitHub disables scheduled workflows in public repositories after 60 days
 without activity. The push trigger covers the next merge, but the schedule
 must then be re-enabled by hand in the Actions tab.
+
+---
+
+## 2026-12-31 — ADR-0020: Pinned versions, and nothing publishes without CI
+
+**Context.** Three of the project's first four CI failures were not our code:
+a ruff release (2026-08-14, ADR-0007), an affine release (2026-09-07), and a
+Pillow advisory (2026-12-31). ADR-0004 and ADR-0007 left versions open to
+follow the latest; the cost was failures landing in unrelated pull requests.
+Separately, the site published on every push to main without waiting for CI,
+and six CI runs on main were cancelled by the next merge.
+
+**Decision.**
+
+1. `constraints.txt` pins every installed package. CI, the site build, and the
+   image all install with it, and CI fails on an installed package it does not
+   list. `pyproject.toml` keeps its open ranges: they say what we need.
+   This supersedes the unpinned stance of ADR-0007.
+2. Dependabot proposes updates weekly, grouped, through a pull request.
+3. Publishing is a job of the CI workflow that needs every other job, on main
+   only. Main's running checks are never cancelled.
+4. `tools/pre_push.py` runs as an opt-in git hook. It replaces two written
+   rules that were each broken twice: check the branch's pull request before
+   any push, and never hide a gate's exit code.
+
+**Consequences.** (a) A new advisory can still turn the audit gate red; that
+is its job, and ADR-0019 covers the case with no fix. (b) Build tools fetched
+in isolation (setuptools) are not pinned. (c) Every merge to main republishes,
+documentation included; it costs a minute and keeps the rule simple. (d) If two
+merges queue behind a running check, only the newest of them is checked.

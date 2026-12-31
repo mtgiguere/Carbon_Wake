@@ -10,7 +10,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request's older runs are cancelled. A merge to main is never
+  # cut off by the next one (six were, before 2026-12-31).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The deployment image must always build — a rotted Dockerfile discovered
@@ -52,7 +54,12 @@ jobs:
       - name: Install project + dev toolchain
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev]" -c constraints.txt
+
+      # A package missing from constraints.txt could change under us.
+      - name: Every installed package is pinned
+        run: |
+          ! pip freeze --exclude-editable | grep -vxFf constraints.txt
 
       # The Blind-spot-B pixel tests render the real map in headless Chromium
       # on software WebGL — visual verification runs in CI, not on trust.
@@ -79,3 +86,13 @@ jobs:
       # Gate 4b — static security scan of our own source
       - name: Vuln scan — source (bandit)
         run: bandit -r src -q
+
+  # The live site changes only after every gate above has passed on main.
+  publish:
+    needs: [image, quality]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
