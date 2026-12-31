@@ -151,6 +151,33 @@ re-confirmed). And **never edit a suite the audit is currently reading** — a
 concurrent test edit failed one module's clean baseline and its run had to
 be repeated.
 
+## Second mutation audit: the browser code, 2026-12-31
+
+The coverage floor measures Python only. The page, the tour and the static
+site's calculator are JavaScript, about a quarter of our code, and no number
+said how well they were tested. So thirteen breaks were made by hand in a
+throwaway copy, aimed where gaps were suspected (this is not a random sample),
+and the browser tests covering each were run.
+
+| code | caught | missed |
+|---|---|---|
+| Python (cell keys, static export) | 2 | 1 |
+| JavaScript (map, tour, `cells.js`) | 1 | 9 |
+
+The worst miss: unmapped seabed painted as light trawling, on the map and in
+the tour, which is this project's first honesty rule. Also missed: column
+height as raw hours instead of h/km2, the color ramp's top moved, the unmapped
+share inverted, both car figures taken from the low end, the quietest square
+named the busiest, a dead Back button, a failed download never retried, and
+export files that differ on every run. None of these faults was in the
+product; nothing would have stopped one.
+
+The cause is Blind spot B in a new form: the pixel tests asked whether
+something was drawn, not whether what was drawn meant the right thing. The
+missing tests are `tests/web/test_map_meaning.py` and one each in
+`test_static_cells.py` and `test_static_site.py`. All ten breaks were put back
+and each was caught.
+
 ## The incident log (failures, honestly)
 
 | When | What happened | Root cause | Fix |
