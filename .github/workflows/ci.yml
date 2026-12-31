@@ -71,9 +71,10 @@ jobs:
       - name: Tests + coverage gate
         run: pytest --cov=carbon_atlas --cov-report=term-missing
 
-      # Gate 4a — dependency vulnerability scan
+      # Gate 4a — dependency vulnerability scan. The only ignores are the ones
+      # listed with a reason in vuln-exceptions.toml, rechecked daily (ADR-0019).
       - name: Vuln scan — dependencies (pip-audit)
-        run: pip-audit
+        run: pip-audit $(python tools/vuln_exceptions.py args .github/vuln-exceptions.toml)
 
       # Gate 4b — static security scan of our own source
       - name: Vuln scan — source (bandit)

@@ -55,6 +55,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
+pythonpath = ["tools"]  # CI helpers (ADR-0019): repo tooling, not part of the package
 DJANGO_SETTINGS_MODULE = "carbon_atlas.web.settings"
 # Strict markers: an unregistered @pytest.mark.foo is an error, not a silent
 # no-op. This is a direct guard against a test that looks scoped but isn't.
