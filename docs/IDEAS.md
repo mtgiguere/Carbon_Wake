@@ -113,7 +113,17 @@ In the estimate panel: "15.7 Mt ≈ annual emissions of ~3.4 million cars;
 says anchors land; the honesty move is anchoring BOTH ends so the range
 itself is the message. Cost: an afternoon (with the conversion factor cited).
 
-## 7. Cell permalinks — shareability (small)
+## 7. Cell permalinks — shareability (small) — DONE 2026-12-31
+
+> Shipped: `/?cell=5390,764&year=2024` opens that year at that cell, outlined,
+> with its hours, carbon pair (or "unmapped — unknown, not zero"), and
+> sources, from `GET /api/runs/<id>/cell/?cell=…`. Clicking a cell or moving
+> the year keeps the address current. A link that cannot be honored says so:
+> a year that is not loaded never shows another year's numbers for the linked
+> cell, and a cell without recorded effort is "not proof that nobody fished
+> here". One correction to the note below: the popup reads the API, not the
+> tile properties, because tiles below z8 are 0.1-degree aggregates and carry
+> no provenance; clicking one asks the visitor to zoom in. Original note:
 
 Every cell gets a URL (`/?cell=5390,764&year=2024`) that opens the map there
 with its full provenance popover. Turns the atlas into something people pass

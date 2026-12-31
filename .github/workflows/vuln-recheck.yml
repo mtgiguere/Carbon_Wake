@@ -1,0 +1,63 @@
+name: Recheck ignored vulnerabilities
+
+# Every vulnerability in .github/vuln-exceptions.toml is rechecked against a
+# fresh install. When a fix exists, an issue is opened (ADR-0019).
+on:
+  schedule:
+    - cron: "17 6 * * *"   # daily, 06:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:            # proves changes to the check itself; opens no issue
+    paths:
+      - .github/vuln-exceptions.toml
+      - .github/workflows/vuln-recheck.yml
+      - tools/vuln_exceptions.py
+
+concurrency:
+  group: vuln-recheck-${{ github.ref }}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  recheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install project + dev toolchain
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      # pip-audit exits 1 when it finds anything, which is expected here. A
+      # genuine failure leaves no valid JSON, and the next step fails on that.
+      - name: Audit without the exceptions
+        run: pip-audit --format json --output audit.json || true
+
+      - name: Recheck each exception
+        run: |
+          python tools/vuln_exceptions.py recheck .github/vuln-exceptions.toml audit.json > report.md
+          if [ -s report.md ]; then cat report.md; else echo "Nothing to do: no ignored vulnerability has a fix yet."; fi | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update the issue
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: An ignored vulnerability can now be fixed
+        run: |
+          [ -s report.md ] || exit 0
+          printf '\nExceptions live in `.github/vuln-exceptions.toml` (ADR-0019).\n' >> report.md
+          number=$(gh issue list --state open --limit 200 --json number,title \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$TITLE" --body-file report.md
+          fi

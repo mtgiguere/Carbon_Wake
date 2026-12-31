@@ -579,3 +579,30 @@ the UK ratio reads 0.48 / 0.26 / 0.10 for 2021–2023 and 0.81 for 2024: the
 interpretation of a single year and is withdrawn; 2024 is an outlier with an
 unresolved cause (SCIENCE_BASIS "Reference zones"). The decision stands —
 per-country, per-year, never one number — and this is why.
+
+---
+
+## 2026-12-31 — ADR-0019: An ignored vulnerability needs a reason and a daily recheck
+
+**Context.** The `pip-audit` gate (ADR-0006) failed on CVE-2026-137940 in
+Pillow 13.0.0, the newest release, with no fix published. The flaw is in
+`ImageMath`, which we never use, and Pillow is a dev-only dependency. A gate
+that stays red for something nobody can fix teaches people to ignore it; an
+ignore nobody revisits outlives its reason.
+
+**Decision.**
+
+1. Exceptions live in one file, `.github/vuln-exceptions.toml`, each with an
+   id, package, date, and reason. The CI gate ignores exactly those.
+2. An entry is allowed only while no fixed release exists and the reason
+   explains why it cannot hurt us. If a fix exists, upgrade instead.
+3. `.github/workflows/vuln-recheck.yml` audits a fresh install without the
+   exceptions, daily and on every push to main, and opens one issue when an
+   entry has a fix or is no longer reported.
+4. A package the audit did not examine is an error, never "resolved".
+
+**Consequences.** (a) The gate stays strict for everything else. (b) Removing
+an exception is still a human's pull request; the workflow only says when.
+(c) GitHub disables scheduled workflows in public repositories after 60 days
+without activity. The push trigger covers the next merge, but the schedule
+must then be re-enabled by hand in the Actions tab.

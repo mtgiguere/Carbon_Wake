@@ -1,0 +1,10 @@
+# Vulnerabilities the pip-audit gate ignores (ADR-0019). An entry belongs here
+# only while NO fixed release exists and the reason says why it cannot hurt us.
+# .github/workflows/vuln-recheck.yml rechecks every entry daily and opens an
+# issue when one can be removed.
+
+[[exception]]
+id = "CVE-2026-137940"
+package = "pillow"
+added = 2026-12-31
+reason = "Crash in ImageMath integer divide/modulo on a crafted TIFF. We never use ImageMath; Pillow is dev-only (compares our own test screenshots) and is not in the deployed image."

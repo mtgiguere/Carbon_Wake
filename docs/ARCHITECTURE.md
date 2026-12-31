@@ -207,6 +207,11 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    carbon_atlas`: backfill, fetch-year, etl-year, footprint, zones,
    zone-contrasts), replacing the untested scripts and runbook snippets that
    produced the 2026-09-08 incidents.
+6e. **Cell permalinks** (2026-12-31, IDEAS #7): `cell_from_key` (pure, one
+   accepted spelling per cell) names a cell, `load_cell` reads it by primary
+   key, and `/api/runs/<id>/cell/?cell=lat_index,lon_index` serves it with
+   full provenance; 400 (broken key) and 404 (no recorded effort) stay
+   distinct so the page can tell a bad link from an empty cell.
 7. **Docker Compose deployment** ← we are here. The production stack exists
    and was first-run VERIFIED locally end to end (image built, Caddy → 
    gunicorn → WhiteNoise → PostGIS, real data restored, map rendered):

@@ -24,6 +24,12 @@
       display: inline-block; width: 12px; height: 12px; margin-right: 6px;
       vertical-align: -1px; border: 1px solid rgba(0, 0, 0, 0.25);
     }
+    #link-notice {
+      margin-top: 8px; padding: 6px 8px; border-radius: 4px;
+      background: #fff4e0; border: 1px solid #d9902f; color: #6b4200; overflow-wrap: anywhere;
+    }
+    .cell-popup { font-size: 12px; line-height: 1.45; color: #222; }
+    .cell-popup .fine { font-size: 11px; color: #666; }
     #status { margin-top: 8px; color: #666; }
     #attrib {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 2;
@@ -48,6 +54,8 @@
         </label>
       </div>
     </div>
+    <div style="margin-top:4px;font-size:11px;color:#777">Zoom in and click a cell for its numbers, sources, and a link you can share.</div>
+    <div id="link-notice" role="alert" hidden></div>
     <div id="status">loading…</div>
     <div id="year-control" hidden style="margin-top:8px">
       <strong>Year: <span id="year-label"></span></strong>

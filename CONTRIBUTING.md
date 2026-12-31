@@ -22,7 +22,7 @@ holds no surprises:
 | Lint | `ruff check .` | style, imports, common bug patterns |
 | Format | `ruff format --check .` | one canonical formatting (use `ruff format .` to fix) |
 | Tests + coverage | `pytest --cov=carbon_atlas --cov-report=term-missing` | all tests pass; coverage ≥ 100% floor |
-| Dep vulns | `pip-audit` | no known CVEs in installed dependencies |
+| Dep vulns | `pip-audit $(python tools/vuln_exceptions.py args .github/vuln-exceptions.toml)` | no known CVEs in installed dependencies, except those listed with a reason (ADR-0019) |
 | Source vulns | `bandit -r src -q` | no flagged insecure patterns in our code |
 
 One-liner for all of them (POSIX/Git-Bash):
@@ -30,7 +30,8 @@ One-liner for all of them (POSIX/Git-Bash):
 ```sh
 ruff check . && ruff format --check . && \
   pytest --cov=carbon_atlas --cov-report=term-missing && \
-  pip-audit && bandit -r src -q
+  pip-audit $(python tools/vuln_exceptions.py args .github/vuln-exceptions.toml) && \
+  bandit -r src -q
 ```
 
 ### On the coverage floor

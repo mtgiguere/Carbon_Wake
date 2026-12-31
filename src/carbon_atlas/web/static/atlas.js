@@ -20,6 +20,8 @@
  *   window.__atlas.zoneContrast     — the current run's zone contrast (null: not measured)
  *   window.__atlas.setZonesVisible(bool)
  *   window.__atlas.setOverlayVisible(bool)
+ * ?year=2012&cell=5390,764 opens that year at that cell (IDEAS.md #7); the
+ * page keeps both current as the visitor clicks, so the address is shareable.
  * ?basemap=none renders without the external basemap so tests exercise OUR
  * layers with zero third-party network dependence.
  */
@@ -138,6 +140,7 @@
     });
     // Reference zones stay on top of the effort cells across run switches.
     if (map.getLayer("zones-fill")) { map.moveLayer("zones-fill"); map.moveLayer("zones-outline"); }
+    if (map.getLayer("cell-outline")) map.moveLayer("cell-outline");
     window.__atlas.hasOverlay = true;
   }
 
@@ -471,7 +474,10 @@
     if (window.__atlas.regionEstimate) renderEstimate(window.__atlas.regionEstimate);
   });
 
+  var gestureDraws = false;  // the click that ends a draw gesture is not a cell pick
+
   map.on("mousedown", function (event) {
+    gestureDraws = drawing;
     if (!drawing) return;
     dragStart = event.lngLat;
     setBox(boxGeoJSON(dragStart, dragStart));
@@ -491,6 +497,145 @@
     var ring = box.geometry.coordinates[0];
     var bbox = { lon_min: ring[0][0], lat_min: ring[0][1], lon_max: ring[2][0], lat_max: ring[2][1] };
     fetchAreaEstimate(window.__atlas.currentRun, bbox);
+  });
+
+  /* ---------- cell permalinks (IDEAS.md #7) ---------- */
+
+  var selectedCell = null;  // "lat_index,lon_index" of the open cell, or null
+  var cellPopup = null;
+  var cellRequest = 0;      // only the newest request may render
+
+  function showNotice(text) {
+    var box = document.getElementById("link-notice");
+    box.textContent = text || "";
+    box.hidden = !text;
+  }
+
+  // The address always names what is on screen: the year, and the open cell.
+  function writeUrl() {
+    var query = new URLSearchParams(window.location.search);
+    query.set("year", window.__atlas.currentRun.effort_year);
+    if (selectedCell) query.set("cell", selectedCell); else query.delete("cell");
+    window.history.replaceState(
+      null, "", "?" + query.toString().replace(/%2C/g, ",") + window.location.hash);
+  }
+
+  function setOutline(bounds) {
+    var data = { type: "FeatureCollection", features: bounds ? [boxGeoJSON(
+      { lng: bounds.lon_min, lat: bounds.lat_min }, { lng: bounds.lon_max, lat: bounds.lat_max })] : [] };
+    if (map.getSource("cell-outline")) { map.getSource("cell-outline").setData(data); return; }
+    map.addSource("cell-outline", { type: "geojson", data: data });
+    map.addLayer({ id: "cell-outline", type: "line", source: "cell-outline",
+      paint: { "line-color": "#111111", "line-width": 3 } });
+  }
+
+  function removePopup() {
+    var old = cellPopup;
+    cellPopup = null;  // first, so its close event is not taken for the visitor's
+    if (old) old.remove();
+  }
+
+  function closeCell() {
+    cellRequest += 1;
+    removePopup();
+    setOutline(null);
+    selectedCell = null;
+  }
+
+  function hoursText(hours) {
+    return hours.toLocaleString("en-US", { maximumSignificantDigits: 3 }) + " h";
+  }
+
+  function cellContent(key, year, cell, missing) {
+    var box = el("div", null, { class: "cell-popup" });
+    box.appendChild(el("strong", "Cell " + key + ", " + year));
+    if (!cell) { box.appendChild(el("div", missing)); return box; }
+    box.appendChild(el("div", "trawling: " + hoursText(cell.fishing_hours) + " (" +
+      cell.fishing_hours_per_km2.toLocaleString("en-US", { maximumSignificantDigits: 3 }) + " h/km²)"));
+    box.appendChild(el("div", Object.keys(cell.fishing_hours_by_gear).map(function (gear) {
+      return gear.replace(/_/g, " ") + " " + hoursText(cell.fishing_hours_by_gear[gear]);
+    }).join(" · "), { class: "fine" }));
+    box.appendChild(el("div", cell.mapped
+      ? "seafloor organic carbon: " + cell.oc_density.mean.toFixed(2) + " ± " +
+        cell.oc_density.uncertainty.toFixed(2) + " kg/m³"
+      : "seafloor organic carbon: unmapped here — unknown, not zero"));
+    box.appendChild(el("div", "Effort layer: " + cell.effort_layer_label,
+      { class: "fine", style: "margin-top:4px" }));
+    box.appendChild(el("div", "Effort: " + cell.effort_source, { class: "fine" }));
+    box.appendChild(el("div", "Carbon: " + cell.carbon_source, { class: "fine" }));
+    return box;
+  }
+
+  function boundsOf(key) {
+    var index = key.split(",").map(Number);
+    return { lat_min: index[0] / 100, lat_max: (index[0] + 1) / 100,
+             lon_min: index[1] / 100, lon_max: (index[1] + 1) / 100 };
+  }
+
+  function centerOn(point) {
+    // Center within the part of the map the panel leaves free, when there is one.
+    var panel = document.getElementById("panel").getBoundingClientRect();
+    var shift = window.innerWidth > 2 * panel.right ? panel.right / 2 : 0;
+    map.easeTo({ center: point, zoom: Math.max(11, map.getZoom()), offset: [shift, 0], duration: 0 });
+  }
+
+  // The server is the one judge of a cell key: 400 is a broken link, 404 a
+  // real cell with no recorded effort, which still opens and says so.
+  function openCell(key, fromLink) {
+    var run = window.__atlas.currentRun;
+    var request = ++cellRequest;
+    selectedCell = key;  // from the click on, so a year change mid-request keeps the pick
+    return fetch("/api/runs/" + run.id + "/cell/?cell=" + encodeURIComponent(key))
+      .then(function (r) {
+        if (!r.ok && r.status !== 400 && r.status !== 404) throw new Error("HTTP " + r.status);
+        return r.json().then(function (body) { return { status: r.status, body: body }; });
+      })
+      .then(function (answer) {
+        if (request !== cellRequest) return;
+        if (answer.status === 400) {
+          closeCell();
+          showNotice("This link's cell could not be opened: " + answer.body.detail);
+          return;
+        }
+        var bounds = boundsOf(key);
+        var center = [(bounds.lon_min + bounds.lon_max) / 2, (bounds.lat_min + bounds.lat_max) / 2];
+        var found = answer.status === 200 ? answer.body : null;
+        removePopup();
+        setOutline(bounds);
+        if (fromLink) centerOn(center);
+        var popup = new maplibregl.Popup({ closeOnClick: false, maxWidth: "320px", offset: 26 })
+          .setLngLat(center)
+          .setDOMContent(cellContent(key, run.effort_year, found, answer.body.detail))
+          .addTo(map);
+        popup.on("close", function () {
+          if (popup !== cellPopup) return;
+          cellPopup = null;
+          closeCell();
+          writeUrl();
+        });
+        cellPopup = popup;
+        writeUrl();
+      })
+      .catch(function (error) {
+        if (request !== cellRequest) return;
+        closeCell();
+        showNotice("Failed to load cell " + key + ": " + error.message);
+      });
+  }
+
+  map.on("click", function (event) {
+    if (gestureDraws || !window.__atlas.hasOverlay) return;
+    var hit = map.queryRenderedFeatures(event.point, { layers: ["cells-mapped", "cells-unmapped"] })[0];
+    showNotice(null);
+    statusBox.textContent = runStatus;
+    if (!hit) {
+      closeCell();
+      writeUrl();
+    } else if (hit.properties.lat_index === undefined) {
+      statusBox.textContent = "zoom in to pick a single cell — at this zoom each square sums many cells";
+    } else {
+      openCell(hit.properties.lat_index + "," + hit.properties.lon_index, false);
+    }
   });
 
   /* ---------- runs and the year axis ---------- */
@@ -528,22 +673,36 @@
     });
     var years = Object.keys(byYear).map(Number).sort(function (a, b) { return a - b; });
     var newest = byYear[years[years.length - 1]];
+    var askedYear = params.get("year");
+    var yearLoaded = askedYear === null || Object.prototype.hasOwnProperty.call(byYear, askedYear);
+    var initial = askedYear !== null && yearLoaded ? byYear[askedYear] : newest;
 
     if (years.length > 1) {
       var slider = document.getElementById("year-slider");
       var label = document.getElementById("year-label");
       slider.min = 0;
       slider.max = years.length - 1;
-      slider.value = years.length - 1;
-      label.textContent = String(newest.effort_year);
+      slider.value = years.indexOf(initial.effort_year);
+      label.textContent = String(initial.effort_year);
       slider.addEventListener("input", function () {
         var run = byYear[years[Number(slider.value)]];
         label.textContent = String(run.effort_year);
         selectRun(run);
+        showNotice(null);
+        writeUrl();
+        if (selectedCell) openCell(selectedCell, false);
       });
       document.getElementById("year-control").hidden = false;
     }
-    selectRun(newest);
+    selectRun(initial);
+    if (!yearLoaded) {
+      // Another year's numbers must not stand in for the ones the link named.
+      showNotice("This link asks for year " + askedYear + ", which is not loaded (available: " +
+        years.join(", ") + "). Showing " + initial.effort_year + " instead" +
+        (params.has("cell") ? "; the linked cell was not opened." : "."));
+    } else if (params.has("cell")) {
+      openCell(params.get("cell"), true);
+    }
   }
 
   map.on("load", function () {

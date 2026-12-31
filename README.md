@@ -58,7 +58,9 @@ Visitors can now draw their own box and get that area's cited range, with the
 displacement caveat and the cell count it rests on (IDEAS #1). **2026-09-14:**
 all thirteen years 2012–2024 are loaded (the last three via
 `python -m carbon_atlas backfill`); the cumulative footprint reads floor
-52.9 %, union 61.7 %, ceiling 65.2 % of the mapped seabed. Next: the VM.
+52.9 %, union 61.7 %, ceiling 65.2 % of the mapped seabed. **2026-12-31:** every cell has a shareable link
+(`/?cell=5390,764&year=2024`) that opens it with its numbers and sources
+(IDEAS #7). Next: the VM.
 
 ## Getting started (dev)
 

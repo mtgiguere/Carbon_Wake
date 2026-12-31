@@ -204,6 +204,41 @@ def load_overlap(conn: psycopg.Connection, run_id: int) -> OverlapResult:
     return OverlapResult(trawled=trawled, unmapped_effort=unmapped)
 
 
+@dataclass(frozen=True)
+class StoredCell:
+    """One cell as a run holds it. ``carbon`` is None where the seafloor
+    carbon is unmapped — unknown, never zero."""
+
+    cell: GridCell
+    fishing_hours_by_gear: dict[str, float]
+    carbon: CarbonDensity | None
+
+
+def load_cell(conn: psycopg.Connection, run_id: int, cell: GridCell) -> StoredCell | None:
+    """What the run holds for exactly ``cell`` (IDEAS.md #7), by primary key —
+    never by geometry, which would also match touching neighbors.
+
+    None means the run recorded no effort there. An unknown run raises
+    ``KeyError`` naming itself, so it cannot pass for an empty cell.
+    """
+    if conn.execute("SELECT 1 FROM etl_run WHERE id = %s", (run_id,)).fetchone() is None:
+        raise KeyError(f"no etl_run with id {run_id}")
+    row = conn.execute(
+        "SELECT fishing_hours_trawlers, fishing_hours_dredge_fishing,"
+        " oc_density_mean, oc_density_uncertainty"
+        " FROM overlap_cell WHERE run_id = %s AND lat_index = %s AND lon_index = %s",
+        (run_id, cell.lat_index, cell.lon_index),
+    ).fetchone()
+    if row is None:
+        return None
+    trawl_hours, dredge_hours, mean, uncertainty = row
+    return StoredCell(
+        cell=cell,
+        fishing_hours_by_gear=_by_gear(trawl_hours, dredge_hours),
+        carbon=None if mean is None else CarbonDensity(mean=mean, uncertainty=uncertainty),
+    )
+
+
 _TILE_MVT_CELLS = (
     "SELECT ST_AsMVT(tile_rows, 'cells', 4096, 'geom') FROM ("
     " SELECT ST_AsMVTGeom(ST_Transform(geom, 3857), ST_TileEnvelope(%(z)s, %(x)s, %(y)s),"
