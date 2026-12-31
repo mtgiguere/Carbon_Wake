@@ -47,7 +47,7 @@ where = ["src"]
 # map page's template and static assets ship with the web package so the
 # deployed image serves them (ADR-0015 vendoring).
 "carbon_atlas.db" = ["*.sql"]
-"carbon_atlas.web" = ["templates/*.html", "static/*.js", "static/vendor/maplibre/*"]
+"carbon_atlas.web" = ["templates/*.html", "static/*.js", "static/*.jpg", "static/vendor/maplibre/*"]
 
 # ---------------------------------------------------------------------------
 # pytest

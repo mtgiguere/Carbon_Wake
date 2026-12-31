@@ -221,6 +221,11 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    `cells.js` from every cell's exact stored values. It repeats one piece of
    science, the bounded disturbed carbon (ADR-0014); CO2 figures are the
    region's own, scaled. The live API is its test oracle.
+6g. **The front door and guided tour** (2026-12-31, docs/SHOWCASE_SPIKE.md):
+   `tour.js` is choreography over the atlas's own data: a film of the years,
+   columns of hours per km2, both ends of the CO2 range to true scale, and
+   the unmapped effort. Shown only at a bare address; any parameter is a deep
+   link and opens the map. Reduced-motion visitors get no animation.
 7. **Docker Compose deployment** ← we are here. The production stack exists
    and was first-run VERIFIED locally end to end (image built, Caddy → 
    gunicorn → WhiteNoise → PostGIS, real data restored, map rendered):
