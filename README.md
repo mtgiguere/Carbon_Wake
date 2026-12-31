@@ -72,8 +72,8 @@ no server at all, as plain files on GitHub Pages (docs/STATIC_SPIKE.md).
 
 ```sh
 py -3.12 -m venv .venv
-./.venv/Scripts/python.exe -m pip install -e ".[dev]"   # Windows
-# source .venv/bin/activate  &&  pip install -e ".[dev]" # POSIX
+./.venv/Scripts/python.exe -m pip install -e ".[dev]" -c constraints.txt   # Windows
+# source .venv/bin/activate  &&  pip install -e ".[dev]" -c constraints.txt # POSIX
 playwright install chromium   # for the visual (pixel) tests
 docker compose up -d          # PostGIS on localhost:5434
 pytest

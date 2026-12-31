@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs tools/pre_push.py. Opt in once per clone: git config core.hooksPath .githooks
+for python in .venv/Scripts/python.exe .venv/bin/python; do
+  [ -x "$python" ] && exec "$python" tools/pre_push.py "$@"
+done
+echo "push refused: no .venv found, so the checks cannot run (see CONTRIBUTING.md)" >&2
+exit 1

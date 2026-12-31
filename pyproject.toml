@@ -37,6 +37,7 @@ dev = [
     "mapbox-vector-tile>=2.0",  # decodes real MVT bytes in tile tests (ADR-0015)
     "playwright>=1.47",  # drives headless Chromium for the Blind-spot-B pixel tests
     "pillow>=10.0",      # measures pixel diffs in those tests
+    "pyyaml>=6.0",       # reads our own workflows in tests/tools (ADR-0020)
 ]
 
 [tool.setuptools.packages.find]
