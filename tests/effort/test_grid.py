@@ -16,7 +16,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from carbon_atlas.effort.grid import BoundingBox, GridCell, cell_from_lower_left
+from carbon_atlas.effort.grid import BoundingBox, GridCell, cell_from_key, cell_from_lower_left
 
 # Every lower-left corner the grid can have: latitude corners span [-90, 90)
 # and longitude corners [-180, 180) — a corner AT +90 or +180 would name a cell
@@ -184,3 +184,47 @@ def test_an_out_of_world_corner_names_the_valid_range():
         cell_from_lower_left(90.0, 0.0)
     with pytest.raises(ValueError, match=r"valid range is \[-180\.0, 179\.99\]"):
         cell_from_lower_left(0.0, 180.0)
+
+
+@given(lat=_lat_indices, lon=_lon_indices)
+def test_every_possible_cell_is_named_by_its_key(lat, lon):
+    """A permalink names a cell by its integer identity, "lat_index,lon_index"
+    (IDEAS.md #7). Every cell on Earth is reachable, including the negative
+    longitudes of the western North Sea."""
+    assert cell_from_key(f"{lat},{lon}") == GridCell(lat_index=lat, lon_index=lon)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "",
+        "5390",
+        "5390,",
+        ",764",
+        "5390,764,1",
+        "53.90,7.64",
+        "north,east",
+        " 5390,764",
+        "5390,764\n",
+        "5_390,764",
+        "+5390,764",
+        "05390,764",
+        "-0,764",
+        "\u0665390,764",
+    ],
+)
+def test_a_malformed_cell_key_is_refused_naming_itself(key):
+    """A broken link is refused, never guessed onto some nearby cell. Python's
+    int() would accept several of these (whitespace, underscores, Arabic
+    digits); a key has exactly one spelling."""
+    with pytest.raises(ValueError, match="lat_index,lon_index") as error:
+        cell_from_key(key)
+    assert repr(key) in str(error.value)
+
+
+@pytest.mark.parametrize("key", ["9000,0", "-9001,0", "0,18000", "0,-18001"])
+def test_a_cell_key_outside_the_world_is_refused(key):
+    """The first index past each edge names no cell on Earth."""
+    with pytest.raises(ValueError, match="outside the world") as error:
+        cell_from_key(key)
+    assert repr(key) in str(error.value)

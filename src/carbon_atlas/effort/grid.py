@@ -8,6 +8,7 @@ centidegrees, snapped once at the boundary and exact forever after.
 """
 
 import math
+import re
 from dataclasses import dataclass
 
 #: Mean Earth radius (m), spherical approximation — adequate for 0.01-degree
@@ -21,6 +22,11 @@ _EARTH_RADIUS_M = 6_371_000.0
 #: orders of magnitude separate signal from noise, so the threshold provably
 #: sits between them (the Blind-spot-C rule).
 _SNAP_TOLERANCE = 1e-6
+
+#: One index of a cell key, in its only accepted spelling: ASCII digits, no
+#: sign on zero, no leading zeros. At most 5 digits — no cell needs more.
+_KEY_INDEX = r"(0|-?[1-9][0-9]{0,4})"
+_CELL_KEY = re.compile(f"{_KEY_INDEX},{_KEY_INDEX}")
 
 
 @dataclass(frozen=True)
@@ -110,3 +116,22 @@ def cell_from_lower_left(lat: float, lon: float) -> GridCell:
         lat_index=_snap(lat, "lat", min_index=-9000, max_index=8999),
         lon_index=_snap(lon, "lon", min_index=-18000, max_index=17999),
     )
+
+
+def cell_from_key(key: str) -> GridCell:
+    """The cell named by a permalink key, ``"lat_index,lon_index"`` in integer
+    centidegrees (``"5390,764"`` is the cell at 53.90 N, 7.64 E).
+
+    Raises ``ValueError`` naming the key when it is malformed or names a cell
+    outside the world: a broken link must never open some other cell.
+    """
+    match = _CELL_KEY.fullmatch(key)
+    if match is None:
+        raise ValueError(
+            f"cell must be lat_index,lon_index in whole hundredths of a degree, "
+            f"like 5390,764; got {key!r}"
+        )
+    lat_index, lon_index = (int(part) for part in match.groups())
+    if not (-9000 <= lat_index <= 8999 and -18000 <= lon_index <= 17999):
+        raise ValueError(f"cell {key!r} is outside the world")
+    return GridCell(lat_index=lat_index, lon_index=lon_index)

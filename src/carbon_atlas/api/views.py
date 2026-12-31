@@ -20,6 +20,7 @@ from carbon_atlas.db.store import (
     latest_footprint_summary,
     list_runs,
     list_wind_farm_zones,
+    load_cell,
     load_overlap,
     load_zone_contrast,
     overlap_intersecting,
@@ -27,7 +28,7 @@ from carbon_atlas.db.store import (
 )
 from carbon_atlas.disturbance import gear_profiles_for_year
 from carbon_atlas.effort.gears import EFFORT_LAYER_LABEL
-from carbon_atlas.effort.grid import BoundingBox
+from carbon_atlas.effort.grid import BoundingBox, cell_from_key
 from carbon_atlas.estimates import (
     ESTIMATE_CAVEATS,
     CO2Quantity,
@@ -135,6 +136,56 @@ class RunCellsView(APIView):
                 "type": "FeatureCollection",
                 "count": len(cells),
                 "features": [_feature(cell) for cell in cells],
+            }
+        )
+
+
+class RunCellView(APIView):
+    """One cell of a run with its full provenance — what a shared cell link
+    opens (IDEAS.md #7). Unmapped carbon is null, never zero, and a cell
+    without recorded effort is a 404 that says what the absence means."""
+
+    def get(self, request: Request, run_id: int) -> Response:
+        conn = _store_connection()
+        try:
+            cell = cell_from_key(request.query_params.get("cell", ""))
+        except ValueError as exc:
+            raise ParseError(str(exc)) from exc
+        try:
+            run = get_run(conn, run_id)
+        except KeyError as exc:
+            raise NotFound(str(exc)) from exc
+        stored = load_cell(conn, run_id, cell)
+        if stored is None:
+            raise NotFound(
+                f"No trawling effort is recorded in cell {cell.lat_index},{cell.lon_index} for "
+                f"{run.effort_year}. This atlas holds AIS-detected effort in the North Sea only; "
+                f"a missing record is not proof that nobody fished here."
+            )
+        hours = sum(stored.fishing_hours_by_gear.values())
+        area_km2 = cell.area_m2 / 1e6
+        return Response(
+            {
+                "run_id": run.id,
+                "effort_year": run.effort_year,
+                "cell": asdict(cell),
+                "bounds": {
+                    "lon_min": cell.lon_index / 100,
+                    "lat_min": cell.lat_index / 100,
+                    "lon_max": (cell.lon_index + 1) / 100,
+                    "lat_max": (cell.lat_index + 1) / 100,
+                },
+                "area_km2": area_km2,
+                "fishing_hours": hours,
+                "fishing_hours_per_km2": hours / area_km2,
+                "fishing_hours_by_gear": stored.fishing_hours_by_gear,
+                "mapped": stored.carbon is not None,
+                "oc_density": (
+                    None if stored.carbon is None else {**asdict(stored.carbon), "unit": "kg/m3"}
+                ),
+                "effort_layer_label": run.effort_layer_label,
+                "effort_source": run.effort_source,
+                "carbon_source": run.carbon_source,
             }
         )
 
