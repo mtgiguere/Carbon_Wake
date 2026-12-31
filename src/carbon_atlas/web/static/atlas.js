@@ -11,6 +11,8 @@
  *   window.__atlasIdle              — true once the map has fully rendered
  *   window.__atlas.map              — the MapLibre map
  *   window.__atlas.hasOverlay       — overlay layers exist
+ *   window.__atlas.runs             — every run the site knows
+ *   window.__atlas.data             — {cell(run, key), area(run, box)}: live or from files
  *   window.__atlas.currentRun       — the run being displayed
  *   window.__atlas.estimate         — the estimate on the panel (region, or the drawn area's)
  *   window.__atlas.regionEstimate   — the current run's whole-region estimate
@@ -77,9 +79,35 @@
           .then(function (data) { return { data: data }; });
       });
     });
-    // A file host ignores ?bbox= and would answer with the whole region.
-    document.getElementById("area-control").hidden = true;
   }
+
+  function json(response) {
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.json();
+  }
+
+  // The two questions a visitor can ask: one cell, one box. The API answers
+  // them live; cells.js answers them the same way from files.
+  var data = isStatic ? window.AtlasCells({
+    json: function (path) { return fetch(api(path)).then(json); },
+    bytes: function (path) {
+      return fetch("api/" + path)
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+        .then(unpack);
+    },
+  }) : {
+    cell: function (run, key) {
+      return fetch("/api/runs/" + run.id + "/cell/?cell=" + encodeURIComponent(key))
+        .then(function (r) {
+          if (!r.ok && r.status !== 400 && r.status !== 404) throw new Error("HTTP " + r.status);
+          return r.json().then(function (body) { return { status: r.status, body: body }; });
+        });
+    },
+    area: function (run, box) {
+      var query = [box.lon_min, box.lat_min, box.lon_max, box.lat_max].join(",");
+      return fetch("/api/runs/" + run.id + "/estimate/?bbox=" + query).then(json);
+    },
+  };
 
   /* ---------- helpers ---------- */
 
@@ -216,6 +244,8 @@
 
   window.__atlas = {
     map: map,
+    data: data,
+    runs: [],
     hasOverlay: false,
     currentRun: null,
     estimate: null,
@@ -499,9 +529,7 @@
   }
 
   function fetchAreaEstimate(run, bbox) {
-    var query = [bbox.lon_min, bbox.lat_min, bbox.lon_max, bbox.lat_max].join(",");
-    return fetch("/api/runs/" + run.id + "/estimate/?bbox=" + query)
-      .then(function (r) { return r.json(); })
+    return data.area(run, bbox)
       .then(function (estimate) {
         window.__atlas.area = { bbox: bbox, estimate: estimate };
         renderEstimate(estimate);
@@ -636,11 +664,7 @@
     var run = window.__atlas.currentRun;
     var request = ++cellRequest;
     selectedCell = key;  // from the click on, so a year change mid-request keeps the pick
-    return fetch("/api/runs/" + run.id + "/cell/?cell=" + encodeURIComponent(key))
-      .then(function (r) {
-        if (!r.ok && r.status !== 400 && r.status !== 404) throw new Error("HTTP " + r.status);
-        return r.json().then(function (body) { return { status: r.status, body: body }; });
-      })
+    return data.cell(run, key)
       .then(function (answer) {
         if (request !== cellRequest) return;
         if (answer.status === 400) {
@@ -771,6 +795,7 @@
           statusBox.textContent = "no ETL runs in the database yet";
           return;
         }
+        window.__atlas.runs = body.runs;
         wireYears(body.runs);
       })
       .catch(function (error) { statusBox.textContent = "failed to load runs: " + error; });

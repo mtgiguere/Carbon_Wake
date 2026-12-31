@@ -9,12 +9,16 @@ file, which a file host answers with the same 404.
 import gzip
 import json
 import shutil
-from collections.abc import Callable
+import struct
+from collections import defaultdict
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import psycopg
 
-from carbon_atlas.db.store import RunRecord, iter_static_tiles, list_runs
+from carbon_atlas.db.store import RunRecord, iter_static_tiles, list_runs, load_overlap
+from carbon_atlas.estimates import AREA_CAVEAT_TEMPLATES
+from carbon_atlas.overlap import OverlapResult
 
 _STATIC_ASSETS = Path(__file__).parent / "web" / "static"
 
@@ -30,6 +34,46 @@ def _static_page(html: bytes) -> str:
     """The map page, told it is static, with links that work under any path."""
     page = html.decode("utf-8")
     return page.replace("<html ", "<html data-static ", 1).replace('"/static/', '"static/')
+
+
+#: One cell in a block: its key, then trawl hours, dredge hours, carbon mean,
+#: carbon uncertainty; NaN where there is no record.
+_BlockRow = tuple[int, float, float, float, float]
+
+
+def _pack_block(rows: Sequence[_BlockRow]) -> bytes:
+    """Rows as a count, the keys, then each column's exact doubles split into
+    byte planes (all first bytes, all second bytes...), which gzip far better.
+    ``cells.js`` reads this back."""
+    keys, *columns = zip(*rows, strict=True)
+    count = len(keys)
+    packed = struct.pack(f"<I{count}H", count, *keys)
+    for column in columns:
+        raw = struct.pack(f"<{count}d", *column)
+        packed += b"".join(raw[plane::8] for plane in range(8))
+    return packed
+
+
+def _cell_blocks(result: OverlapResult) -> dict[str, bytes]:
+    """Every cell of a run, exactly as stored, in 1-degree blocks named
+    ``lat/lon`` by their south-west corner."""
+    nan = float("nan")
+    blocks: dict[str, list[_BlockRow]] = defaultdict(list)
+    cells = [(t.cell, t.fishing_hours_by_gear, t.carbon) for t in result.trawled]
+    cells += [(cell, by_gear, None) for cell, by_gear in result.unmapped_effort.items()]
+    for cell, by_gear, carbon in cells:
+        lat, lat_rest = divmod(cell.lat_index, 100)
+        lon, lon_rest = divmod(cell.lon_index, 100)
+        blocks[f"{lat}/{lon}"].append(
+            (
+                lat_rest * 100 + lon_rest,
+                by_gear.get("trawlers", nan),
+                by_gear.get("dredge_fishing", nan),
+                nan if carbon is None else carbon.mean,
+                nan if carbon is None else carbon.uncertainty,
+            )
+        )
+    return {name: _pack_block(sorted(blocks[name])) for name in sorted(blocks)}
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -62,6 +106,8 @@ def export_static(
         if body is not None:
             _write(out / "api" / f"{path}.json", body)
 
+    _write(out / "api" / "area-caveats.json", json.dumps(AREA_CAVEAT_TEMPLATES).encode("utf-8"))
+
     for run in runs:
         folder = out / "api" / "runs" / str(run.id)
         index, size = [], 0
@@ -72,4 +118,12 @@ def export_static(
             index.append(f"{z}/{x}/{y}")
             size += len(packed)
         _write(folder / "tiles.json", json.dumps(index).encode("utf-8"))
-        say(f"{run.effort_year}: {len(index)} tiles, {size / 1e6:.1f} MB")
+        blocks = _cell_blocks(load_overlap(conn, run.id))
+        for name, block in blocks.items():
+            packed = gzip.compress(block, 9, mtime=0)
+            _write(folder / "blocks" / f"{name}.bin.gz", packed)
+            size += len(packed)
+        _write(folder / "blocks.json", json.dumps(list(blocks)).encode("utf-8"))
+        say(
+            f"{run.effort_year}: {len(index)} tiles, {len(blocks)} cell blocks, {size / 1e6:.1f} MB"
+        )

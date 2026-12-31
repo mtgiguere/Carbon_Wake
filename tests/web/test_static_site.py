@@ -10,9 +10,6 @@ Written test-first per TDD_CONTRACT.md.
 import gzip
 import io
 import json
-import threading
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import mapbox_vector_tile
 import pytest
@@ -125,23 +122,6 @@ def test_an_empty_database_exports_nothing(transactional_db, tmp_path, capsys):
     assert not out.exists()
 
 
-@pytest.fixture
-def file_server(site):
-    """A bare file server, with the site one folder down like GitHub Pages."""
-
-    class Quiet(SimpleHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(site.parent)))
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{server.server_port}/Carbon_Wake/"
-    server.shutdown()
-    server.server_close()
-    thread.join()
-
-
 def _settle(page, mutation_js: str) -> None:
     page.evaluate(f"{mutation_js}; window.__atlasIdle = false; window.__atlas.map.triggerRepaint()")
     page.wait_for_function("window.__atlasIdle === true")
@@ -155,7 +135,7 @@ def _changed_pixels(png_a: bytes, png_b: bytes) -> int:
 
 
 @pytest.mark.visual
-def test_the_atlas_works_from_plain_files(file_server, runs):
+def test_the_atlas_works_from_plain_files(site, serve_folder):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
@@ -165,7 +145,7 @@ def test_the_atlas_works_from_plain_files(file_server, runs):
         missing, errors = [], []
         page.on("response", lambda r: missing.append(r.url) if r.status >= 400 else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(file_server + "?basemap=none")
+        page.goto(serve_folder(site) + "?basemap=none")
         page.wait_for_function("window.__atlas && window.__atlas.estimate")
 
         # Year, estimate, and presets come from files.
@@ -185,10 +165,6 @@ def test_the_atlas_works_from_plain_files(file_server, runs):
             "el => { el.value = 0; el.dispatchEvent(new Event('input')) }"
         )
         page.wait_for_function("window.__atlas.estimate.effort_year === 2012")
-
-        # A file host ignores ?bbox=, so an area query would come back as the
-        # whole region. Until the browser can compute it, it is not offered.
-        assert page.locator("#draw-area").is_hidden()
 
         assert errors == []
         # Only the never-computed summaries are absent; no tile was guessed at.

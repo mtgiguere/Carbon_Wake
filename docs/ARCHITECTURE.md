@@ -216,9 +216,11 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    carbon_atlas export-static OUT` writes the atlas as plain files for a host
    with no server. JSON files are the API's own responses
    (`carbon_atlas.static_site`); `iter_static_tiles` builds a run's tiles in
-   one pass; `atlas.js` reads files when the page carries `data-static`. Not
-   yet static: cell details and "draw your own area", which is hidden there
-   because a file host would answer a box with the whole region's figure.
+   one pass; `atlas.js` reads files when the page carries `data-static`.
+   Cell details and "draw your own area" are answered in the browser by
+   `cells.js` from every cell's exact stored values. It repeats one piece of
+   science, the bounded disturbed carbon (ADR-0014); CO2 figures are the
+   region's own, scaled. The live API is its test oracle.
 7. **Docker Compose deployment** ← we are here. The production stack exists
    and was first-run VERIFIED locally end to end (image built, Caddy → 
    gunicorn → WhiteNoise → PostGIS, real data restored, map rendered):

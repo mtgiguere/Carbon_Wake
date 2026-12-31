@@ -1,7 +1,8 @@
 # Static hosting spike — can the atlas run with no server?
 
 > Run 2026-12-31. **Answer: yes, on size.** The first slice (the exporter and
-> the map running from files) followed the same day. The owner
+> the map running from files) and the second (cell details and area estimates
+> in the browser) followed the same day; publishing has not. The owner
 > has no budget for a VM; GitHub Pages is free and needs no server.
 
 ## Measured (2024, the largest year: 1,231,264 cells)
