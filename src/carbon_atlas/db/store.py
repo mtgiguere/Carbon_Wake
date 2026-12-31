@@ -307,6 +307,78 @@ def cells_tile_mvt(conn: psycopg.Connection, run_id: int, *, z: int, x: int, y: 
     return bytes(row[0]) if row[0] is not None else b""
 
 
+# The static site's tiles, a whole run in one pass: each shape is assigned to
+# every tile it touches by slippy-tile arithmetic on its own corners, so no
+# tile searches the table. A shape starting exactly ON an edge touches the
+# tile before it too, hence ceil - 1. Latitude is clamped to the edge of the
+# web-mercator square.
+_TOUCHED_TILES = (
+    " CROSS JOIN LATERAL generate_series("
+    "   greatest(0, ceil((lon0 + 180) / 360 * 2 ^ z)::int - 1),"
+    "   least((2 ^ z)::int - 1, floor((lon1 + 180) / 360 * 2 ^ z)::int)) AS x"
+    " CROSS JOIN LATERAL generate_series("
+    "   greatest(0,"
+    "     ceil((1 - asinh(tan(radians(least(lat1, 85.05)))) / pi()) / 2 * 2 ^ z)::int - 1),"
+    "   least((2 ^ z)::int - 1,"
+    "     floor((1 - asinh(tan(radians(greatest(lat0, -85.05)))) / pi()) / 2 * 2 ^ z)::int)) AS y"
+)
+_STATIC_GEOM = (
+    "ST_AsMVTGeom(ST_Transform(ST_MakeEnvelope(lon0, lat0, lon1, lat1, 4326), 3857),"
+    " ST_TileEnvelope(z, x, y), 4096, 64, true) AS geom"
+)
+# B608: both queries are assembled from the constants above only; every value
+# reaches the database as a bound parameter.
+_STATIC_CELLS = (
+    "SELECT z, x, y, ST_AsMVT(p.*, 'cells', 4096, 'geom') FROM ("  # nosec B608
+    f" SELECT z, x, y, {_STATIC_GEOM}, lat_index, lon_index, fishing_hours, area_km2, mapped"
+    " FROM (SELECT %(zoom)s::int AS z, lat_index, lon_index, fishing_hours,"
+    "   ST_Area(geom::geography) / 1e6 AS area_km2, (oc_density_mean IS NOT NULL) AS mapped,"
+    "   lon_index / 100.0::float8 AS lon0, (lon_index + 1) / 100.0::float8 AS lon1,"
+    "   lat_index / 100.0::float8 AS lat0, (lat_index + 1) / 100.0::float8 AS lat1"
+    f"  FROM overlap_cell WHERE run_id = %(run_id)s) c{_TOUCHED_TILES}"
+    ") t CROSS JOIN LATERAL (SELECT t.geom, t.lat_index, t.lon_index, t.fishing_hours,"
+    "   t.area_km2, t.mapped) p"
+    " WHERE t.geom IS NOT NULL GROUP BY z, x, y ORDER BY z, x, y"
+)
+_STATIC_BINS = (
+    "WITH bins AS MATERIALIZED ("  # nosec B608
+    "  SELECT floor(lat_index / 10.0)::int AS bin_lat_index,"
+    "         floor(lon_index / 10.0)::int AS bin_lon_index,"
+    "         (oc_density_mean IS NOT NULL) AS mapped, sum(fishing_hours) AS fishing_hours,"
+    "         count(*) AS cells, sum(ST_Area(geom::geography)) / 1e6 AS area_km2"
+    "  FROM overlap_cell WHERE run_id = %(run_id)s GROUP BY 1, 2, 3)"
+    " SELECT z, x, y, ST_AsMVT(p.*, 'cells', 4096, 'geom') FROM ("
+    f" SELECT z, x, y, {_STATIC_GEOM}, bin_lat_index, bin_lon_index, mapped, fishing_hours,"
+    "   cells, area_km2"
+    " FROM (SELECT *,"
+    "   bin_lon_index / 10.0::float8 AS lon0, (bin_lon_index + 1) / 10.0::float8 AS lon1,"
+    "   bin_lat_index / 10.0::float8 AS lat0, (bin_lat_index + 1) / 10.0::float8 AS lat1"
+    "  FROM bins) b"
+    f" CROSS JOIN generate_series(0, %(zoom)s - 1) AS z{_TOUCHED_TILES}"
+    ") t CROSS JOIN LATERAL (SELECT t.geom, t.bin_lat_index, t.bin_lon_index, t.mapped,"
+    "   t.fishing_hours, t.cells, t.area_km2) p"
+    " WHERE t.geom IS NOT NULL GROUP BY z, x, y ORDER BY z, x, y"
+)
+
+
+def iter_static_tiles(
+    conn: psycopg.Connection, run_id: int
+) -> Iterator[tuple[int, int, int, bytes]]:
+    """Every non-empty tile of a run as ``(z, x, y, mvt_bytes)``: 0.1-degree
+    squares below ``CELL_TILE_MIN_ZOOM``, the cells themselves at it. The map
+    overzooms from there, so no deeper tile exists.
+
+    Tiles carry only what the map draws or clicks; the exact per-gear hours
+    and carbon pair are not duplicated into them. An unknown run raises
+    ``KeyError`` naming itself.
+    """
+    get_run(conn, run_id)
+    for query in (_STATIC_BINS, _STATIC_CELLS):
+        rows = conn.execute(query, {"run_id": run_id, "zoom": CELL_TILE_MIN_ZOOM}).fetchall()
+        for z, x, y, tile in rows:
+            yield z, x, y, bytes(tile)
+
+
 def overlap_intersecting(
     conn: psycopg.Connection,
     run_id: int,

@@ -32,6 +32,55 @@
   var params = new URLSearchParams(window.location.search);
   var statusBox = document.getElementById("status");
 
+  /* ---------- where the data comes from ---------- */
+
+  // The exported site (docs/STATIC_SPIKE.md) is plain files under any path:
+  // the same responses, saved as .json beside the page.
+  var isStatic = document.documentElement.hasAttribute("data-static");
+
+  function api(path) {
+    return isStatic ? "api/" + path + ".json" : "/api/" + path + "/";
+  }
+
+  // Static tiles are stored gzipped and most file hosts do not say so, so the
+  // page unpacks them itself, unless a host already did (the magic bytes tell).
+  function unpack(buffer) {
+    var head = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+    if (head[0] !== 0x1f || head[1] !== 0x8b) return Promise.resolve(buffer);
+    var stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).arrayBuffer();
+  }
+
+  // Each run ships the list of its tiles; one not listed is empty sea, and is
+  // never requested. A listed tile that fails to load is an error, not sea.
+  var tileIndexes = {};
+
+  function tileIndex(runId) {
+    if (!tileIndexes[runId]) {
+      tileIndexes[runId] = fetch(api("runs/" + runId + "/tiles"))
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (keys) { return new Set(keys); });
+      tileIndexes[runId].catch(function () { delete tileIndexes[runId]; });
+    }
+    return tileIndexes[runId];
+  }
+
+  if (isStatic) {
+    maplibregl.addProtocol("atlas", function (request, abort) {
+      var parts = request.url.replace("atlas://", "").split("/");
+      var runId = parts.shift(), key = parts.join("/");
+      return tileIndex(runId).then(function (index) {
+        if (!index.has(key)) return { data: new ArrayBuffer(0) };
+        return fetch("api/runs/" + runId + "/tiles/" + key + ".mvt.gz", { signal: abort.signal })
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+          .then(unpack)
+          .then(function (data) { return { data: data }; });
+      });
+    });
+    // A file host ignores ?bbox= and would answer with the whole region.
+    document.getElementById("area-control").hidden = true;
+  }
+
   /* ---------- helpers ---------- */
 
   function el(tag, text, attrs) {
@@ -105,9 +154,11 @@
     removeOverlay();
     map.addSource("cells", {
       type: "vector",
-      tiles: [window.location.origin + "/api/runs/" + runId + "/tiles/{z}/{x}/{y}.mvt"],
+      tiles: [isStatic
+        ? "atlas://" + runId + "/{z}/{x}/{y}"
+        : window.location.origin + "/api/runs/" + runId + "/tiles/{z}/{x}/{y}.mvt"],
       minzoom: 0,
-      maxzoom: 14,
+      maxzoom: isStatic ? 8 : 14,  // static cell tiles stop at z8 and overzoom
     });
     map.addLayer({
       id: "cells-unmapped",
@@ -361,7 +412,7 @@
     box.hidden = false;
   }
 
-  fetch("/api/footprint/")
+  fetch(api("footprint"))
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (fp) {
       window.__atlas.footprint = fp;
@@ -649,7 +700,7 @@
       run.cells_unmapped.toLocaleString("en-US") +
       " on unmapped seafloor (shown grey — unknown, not zero)";
     statusBox.textContent = runStatus;
-    fetch("/api/runs/" + run.id + "/estimate/")
+    fetch(api("runs/" + run.id + "/estimate"))
       .then(function (r) { return r.json(); })
       .then(function (estimate) {
         window.__atlas.regionEstimate = estimate;
@@ -657,7 +708,7 @@
         renderEstimate(estimate);
       })
       .catch(function (error) { statusBox.textContent = "failed to load estimate: " + error; });
-    fetch("/api/runs/" + run.id + "/zone-contrast/")
+    fetch(api("runs/" + run.id + "/zone-contrast"))
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (zc) { window.__atlas.zoneContrast = zc; renderZoneContrast(zc); })
       .catch(function () { window.__atlas.zoneContrast = null; renderZoneContrast(null); });
@@ -706,14 +757,14 @@
   }
 
   map.on("load", function () {
-    fetch("/api/zones/wind-farms/")
+    fetch(api("zones/wind-farms"))
       .then(function (r) { return r.json(); })
       .then(function (collection) {
         window.__atlas.zones = collection;
         if (collection.count > 0) addZones(collection);
       })
       .catch(function (error) { statusBox.textContent = "failed to load reference zones: " + error; });
-    fetch("/api/runs/")
+    fetch(api("runs"))
       .then(function (r) { return r.json(); })
       .then(function (body) {
         if (!body.runs.length) {

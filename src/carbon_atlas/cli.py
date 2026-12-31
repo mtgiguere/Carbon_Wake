@@ -101,6 +101,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     backfill.set_defaults(func=_backfill)
 
+    static = commands.add_parser("export-static", help="write the atlas as plain files")
+    static.add_argument("out", type=Path, help="a new or empty folder")
+    static.add_argument(
+        "--dsn", default=DEFAULT_DSN, help="PostGIS DSN (default: $CARBON_ATLAS_DB_URL)"
+    )
+    static.set_defaults(func=_export_static)
+
     for sub in (etl, fetch, footprint, zones, contrasts, backfill):
         _add_common(sub)
     return parser
@@ -217,6 +224,30 @@ def _backfill(args: argparse.Namespace) -> int:
         _refresh_footprint(conn, args)
         if list_wind_farm_zones(conn):
             _measure_contrasts(conn)
+    return 0
+
+
+def _export_static(args: argparse.Namespace) -> int:
+    # Django is loaded only here, on the DSN asked for: its own connection
+    # serves both the API responses and the tiles, so they cannot disagree.
+    os.environ["CARBON_ATLAS_DB_URL"] = args.dsn
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "carbon_atlas.web.settings")
+    import django
+
+    django.setup()
+    from django.db import connection
+    from django.test import Client
+
+    from carbon_atlas.static_site import export_static
+
+    client = Client(SERVER_NAME="localhost")
+
+    def fetch(path: str) -> bytes | None:
+        response = client.get(path)
+        return None if response.status_code == 404 else response.content
+
+    connection.ensure_connection()
+    export_static(connection.connection, fetch, args.out, _say)
     return 0
 
 

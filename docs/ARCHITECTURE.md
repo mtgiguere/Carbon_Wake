@@ -212,6 +212,13 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    key, and `/api/runs/<id>/cell/?cell=lat_index,lon_index` serves it with
    full provenance; 400 (broken key) and 404 (no recorded effort) stay
    distinct so the page can tell a bad link from an empty cell.
+6f. **Static export** (2026-12-31, docs/STATIC_SPIKE.md): `python -m
+   carbon_atlas export-static OUT` writes the atlas as plain files for a host
+   with no server. JSON files are the API's own responses
+   (`carbon_atlas.static_site`); `iter_static_tiles` builds a run's tiles in
+   one pass; `atlas.js` reads files when the page carries `data-static`. Not
+   yet static: cell details and "draw your own area", which is hidden there
+   because a file host would answer a box with the whole region's figure.
 7. **Docker Compose deployment** ← we are here. The production stack exists
    and was first-run VERIFIED locally end to end (image built, Caddy → 
    gunicorn → WhiteNoise → PostGIS, real data restored, map rendered):
