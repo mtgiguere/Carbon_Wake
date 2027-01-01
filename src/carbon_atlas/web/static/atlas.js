@@ -546,15 +546,24 @@
     map.getCanvas().style.cursor = "";
   }
 
+  var askedBox = null;  // the box on screen, answered or not; null for the whole region
+
+  // Answers can arrive out of order. One for a year or box no longer on screen
+  // is dropped, so a figure never stands beside a map it does not describe.
   function fetchAreaEstimate(run, bbox) {
+    askedBox = bbox;
+    function outdated() { return bbox !== askedBox || run !== window.__atlas.currentRun; }
     return data.area(run, bbox)
       .then(function (estimate) {
+        if (outdated()) return;
         window.__atlas.area = { bbox: bbox, estimate: estimate };
         renderEstimate(estimate);
         document.getElementById("clear-area").hidden = false;
         statusBox.textContent = runStatus;
       })
-      .catch(function (error) { statusBox.textContent = "failed to load area estimate: " + error; });
+      .catch(function (error) {
+        if (!outdated()) statusBox.textContent = "failed to load area estimate: " + error;
+      });
   }
 
   document.getElementById("draw-area").addEventListener("click", function () {
@@ -566,6 +575,7 @@
 
   document.getElementById("clear-area").addEventListener("click", function () {
     window.__atlas.area = null;
+    askedBox = null;
     setBox(null);
     document.getElementById("clear-area").hidden = true;
     if (window.__atlas.regionEstimate) renderEstimate(window.__atlas.regionEstimate);
@@ -733,8 +743,11 @@
 
   /* ---------- runs and the year axis ---------- */
 
+  // Show a run: its tiles at once, its figures when they arrive, unless the
+  // visitor has moved to another year by then.
   function selectRun(run) {
     window.__atlas.currentRun = run;
+    function outdated() { return run !== window.__atlas.currentRun; }
     addOverlay(run.id);
     runStatus =
       run.effort_year + ", run " + run.id + ": " +
@@ -743,17 +756,24 @@
       " on unmapped seafloor (shown grey — unknown, not zero)";
     statusBox.textContent = runStatus;
     fetch(api("runs/" + run.id + "/estimate"))
-      .then(function (r) { return r.json(); })
+      .then(json)
       .then(function (estimate) {
+        if (outdated()) return;
         window.__atlas.regionEstimate = estimate;
-        if (window.__atlas.area) return fetchAreaEstimate(run, window.__atlas.area.bbox);
+        if (askedBox) return fetchAreaEstimate(run, askedBox);
         renderEstimate(estimate);
       })
-      .catch(function (error) { statusBox.textContent = "failed to load estimate: " + error; });
+      .catch(function (error) {
+        if (!outdated()) statusBox.textContent = "failed to load estimate: " + error;
+      });
     fetch(api("runs/" + run.id + "/zone-contrast"))
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (zc) { window.__atlas.zoneContrast = zc; renderZoneContrast(zc); })
-      .catch(function () { window.__atlas.zoneContrast = null; renderZoneContrast(null); });
+      .catch(function () { return null; })
+      .then(function (zc) {
+        if (outdated()) return;
+        window.__atlas.zoneContrast = zc;
+        renderZoneContrast(zc);
+      });
   }
 
   function wireYears(runs) {
