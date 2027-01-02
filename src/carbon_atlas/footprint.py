@@ -140,10 +140,13 @@ class CumulativeFootprint:
 
 
 class _Accumulator:
+    """Running totals of a footprint's floor, union and ceiling, cell by cell."""
+
     def __init__(self) -> None:
         self.lower = self.poisson = self.upper = 0.0
 
     def add(self, cell_area_m2: float, sar_by_year: Mapping[int, float]) -> None:
+        """Add one cell, given its swept-area ratio in each year it was trawled."""
         if not sar_by_year:
             return
         fractions = [poisson_footprint_fraction(sar) for sar in sar_by_year.values()]
@@ -152,6 +155,7 @@ class _Accumulator:
         self.upper += cell_area_m2 * min(1.0, sum(fractions))
 
     def bracket(self) -> FootprintBracket:
+        """The totals so far."""
         return FootprintBracket(lower_m2=self.lower, poisson_m2=self.poisson, upper_m2=self.upper)
 
 

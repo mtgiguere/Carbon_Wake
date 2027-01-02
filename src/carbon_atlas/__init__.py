@@ -3,15 +3,24 @@
 A public, honest visualization layer over the *disputed* science of how much CO2
 bottom trawling releases from seafloor sedimentary organic carbon.
 
-Package boundaries (enforced by discipline, documented in docs/ARCHITECTURE.md):
+The pure science, which may import no framework, database or file library:
 
-- ``carbon_atlas.reactivity`` — the pure science core. No I/O, no framework, no
-  geospatial libs. Given quantities and a named published assumption, it computes
-  a CO2 estimate. This is the most-tested code in the project by design.
+- ``reactivity``: the disputed part, CO2 from disturbed carbon under each
+  published assumption. The most-tested code in the project by design.
+- ``effort``, ``carbon``, ``overlap``: the 0.01-degree grid, carbon density with
+  its uncertainty, and the join of the two.
+- ``disturbance``, ``estimates``, ``footprint``, ``anchors``, ``zones``: disturbed
+  carbon, CO2 ranges, cumulative coverage, everyday units, wind farms.
 
-Modules with I/O (ETL, persistence, the Django/DRF API, the map) are layered
-*around* this core and are covered by integration/visual tests, never by unit
-tests alone — see the "blind spots" section of the architecture doc.
+Everything with I/O is layered around it and covered by integration and visual
+tests, never by unit tests alone:
+
+- ``ingest``, ``etl``, ``db``: source files into PostGIS.
+- ``api``, ``web``: the read-only API and the map page.
+- ``static_site``: the same atlas as plain files, which is what is published.
+- ``dataops``, ``cli``: verified downloads, and ``python -m carbon_atlas``.
+
+docs/ARCHITECTURE.md has the whole map.
 """
 
 __version__ = "0.0.1"

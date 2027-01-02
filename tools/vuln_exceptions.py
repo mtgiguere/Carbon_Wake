@@ -74,6 +74,7 @@ def recheck(exceptions: tuple[VulnException, ...], audit: dict) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    """``args FILE`` prints pip-audit's ignore flags; ``recheck FILE AUDIT`` prints findings."""
     command, path, *rest = argv
     exceptions = load_exceptions(Path(path))
     if command == "args":

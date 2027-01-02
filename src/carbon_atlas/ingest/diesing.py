@@ -26,6 +26,7 @@ class DensityRasterPair:
     """The mean + uncertainty rasters, opened together and sampled together."""
 
     def __init__(self, mean_path: Path, uncertainty_path: Path) -> None:
+        """Open both rasters; raises ``ValueError`` if they are not a valid pair."""
         self._mean = rasterio.open(mean_path)
         self._uncertainty = rasterio.open(uncertainty_path)
         try:
@@ -35,6 +36,7 @@ class DensityRasterPair:
             raise
 
     def _validate_pairing(self) -> None:
+        """Refuse rasters on different grids, or that cannot express absence."""
         for attribute in ("crs", "transform", "shape"):
             mean_value = getattr(self._mean, attribute)
             uncertainty_value = getattr(self._uncertainty, attribute)
@@ -117,6 +119,7 @@ class DensityRasterPair:
         return mapped_pixels * pixel_area_m2
 
     def close(self) -> None:
+        """Close both files."""
         self._mean.close()
         self._uncertainty.close()
 

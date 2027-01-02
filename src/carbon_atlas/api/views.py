@@ -56,6 +56,7 @@ class PresetCatalogView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        """The whole catalog, in its published order."""
         return Response({"presets": [asdict(preset) for preset in PUBLISHED_PRESETS]})
 
 
@@ -67,6 +68,7 @@ class RunListView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        """Every stored run."""
         return Response({"runs": [asdict(run) for run in list_runs(_store_connection())]})
 
 
@@ -90,6 +92,7 @@ class RunCellView(APIView):
     without recorded effort is a 404 that says what the absence means."""
 
     def get(self, request: Request, run_id: int) -> Response:
+        """The cell named by ``?cell=lat_index,lon_index``."""
         conn = _store_connection()
         try:
             cell = cell_from_key(request.query_params.get("cell", ""))
@@ -135,6 +138,7 @@ class RunCellView(APIView):
 
 
 def _co2_payload(quantity: CO2Quantity | None) -> dict | None:
+    """A CO2 mass with its uncertainty; None, never zero, when unquantified."""
     if quantity is None:
         return None
     return {"mean_kg": quantity.mean_kg, "uncertainty_kg": quantity.uncertainty_kg}
@@ -164,6 +168,7 @@ class RunEstimateView(APIView):
     """
 
     def get(self, request: Request, run_id: int) -> Response:
+        """The region estimate, or with ``?bbox=`` the one for that box."""
         conn = _store_connection()
         try:
             run = get_run(conn, run_id)
@@ -258,6 +263,7 @@ class RunTilesView(APIView):
     """
 
     def get(self, request: Request, run_id: int, z: int, x: int, y: int) -> Response:
+        """The tile at ``z/x/y``, as MVT bytes."""
         if z > 22 or x >= 2**z or y >= 2**z:
             raise ParseError(f"no such tile: z={z}, x={x}, y={y} (0 <= x,y < 2^z, z <= 22)")
         conn = _store_connection()
@@ -270,6 +276,7 @@ class RunTilesView(APIView):
 
 
 def _bracket_payload(bracket: FootprintBracket) -> dict:
+    """A footprint's three areas, always served together."""
     return {
         "lower_m2": bracket.lower_m2,
         "poisson_m2": bracket.poisson_m2,
@@ -286,6 +293,7 @@ class FootprintView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        """The newest stored summary."""
         record = latest_footprint_summary(_store_connection())
         if record is None:
             raise NotFound("no cumulative footprint has been computed for this database yet")
@@ -325,6 +333,7 @@ class WindFarmZonesView(APIView):
     source, and the license, per feature. No zones is an empty collection."""
 
     def get(self, request: Request) -> Response:
+        """Every stored zone."""
         zones = list_wind_farm_zones(_store_connection())
         return Response(
             {
@@ -391,6 +400,7 @@ class RunZoneContrastView(APIView):
     yet is a 404, never a zero."""
 
     def get(self, request: Request, run_id: int) -> Response:
+        """The run's stored measurement, with totals over its countries."""
         conn = _store_connection()
         try:
             run = get_run(conn, run_id)
@@ -431,6 +441,7 @@ class AtlasPageView(TemplateView):
     template_name = "atlas.html"
 
     def get_context_data(self, **kwargs) -> dict:
+        """Adds the effort layer's label, so the page cannot word it differently."""
         context = super().get_context_data(**kwargs)
         context["effort_layer_label"] = EFFORT_LAYER_LABEL
         return context

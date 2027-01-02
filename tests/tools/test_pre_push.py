@@ -1,4 +1,4 @@
-"""Contract for the pre-push guard (RIGOR rules 1 and 6).
+"""Contract for the pre-push guard (RIGOR rules 6 and 9).
 
 Commits were twice pushed to a branch whose pull request had already merged,
 so no CI ran on them; and a failing gate was twice hidden by piping its

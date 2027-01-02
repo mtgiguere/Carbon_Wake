@@ -49,6 +49,7 @@ ZENODO_RECORD_URL = "https://zenodo.org/api/records/14982712"
 
 
 def _add_common(parser: argparse.ArgumentParser) -> None:
+    """The options every data command shares: the database and the source files."""
     parser.add_argument(
         "--dsn", default=DEFAULT_DSN, help="PostGIS DSN (default: $CARBON_ATLAS_DB_URL)"
     )
@@ -64,6 +65,7 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Every command and its options; each sets ``func``, which runs it."""
     parser = argparse.ArgumentParser(prog="python -m carbon_atlas", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -125,6 +127,7 @@ def _loaded_years(conn: psycopg.Connection) -> dict[int, int]:
 
 
 def _load_year(conn: psycopg.Connection, args: argparse.Namespace, year: int) -> None:
+    """Load one downloaded year, unless the database already has it."""
     loaded = _loaded_years(conn)
     if year in loaded:
         _say(f"{year}: already loaded (run {loaded[year]})")
@@ -146,12 +149,14 @@ def _load_year(conn: psycopg.Connection, args: argparse.Namespace, year: int) ->
 
 
 def _etl_year(args: argparse.Namespace) -> int:
+    """``etl-year``: load one year that is already on disk."""
     with psycopg.connect(args.dsn) as conn:
         _load_year(conn, args, args.year)
     return 0
 
 
 def _manifest(args: argparse.Namespace) -> dict:
+    """The publisher's file list with checksums, from a saved copy or Zenodo."""
     if args.manifest_file is not None:
         record = json.loads(args.manifest_file.read_text(encoding="utf-8"))
     else:
@@ -162,6 +167,7 @@ def _manifest(args: argparse.Namespace) -> dict:
 
 
 def _fetch(args: argparse.Namespace, manifest: dict, year: int) -> None:
+    """Download one year's zip, verified against the manifest."""
     key = fleet_daily_key(year)
     if key not in manifest:
         raise ValueError(f"{key} is not in the Zenodo record")
@@ -171,11 +177,13 @@ def _fetch(args: argparse.Namespace, manifest: dict, year: int) -> None:
 
 
 def _fetch_year(args: argparse.Namespace) -> int:
+    """``fetch-year``: download one verified year, without loading it."""
     _fetch(args, _manifest(args), args.year)
     return 0
 
 
 def _refresh_footprint(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    """Recompute and store the cumulative footprint over every loaded year."""
     summary_id = run_footprint_summary(
         conn=conn, carbon_mean=args.carbon_mean, carbon_uncertainty=args.carbon_uncertainty
     )
@@ -184,12 +192,14 @@ def _refresh_footprint(conn: psycopg.Connection, args: argparse.Namespace) -> No
 
 
 def _footprint(args: argparse.Namespace) -> int:
+    """``footprint``: recompute the cumulative summary."""
     with psycopg.connect(args.dsn) as conn:
         _refresh_footprint(conn, args)
     return 0
 
 
 def _zones(args: argparse.Namespace) -> int:
+    """``zones``: replace the stored wind farms with those in a file."""
     with psycopg.connect(args.dsn) as conn:
         count = run_wind_farm_zones(
             conn,
@@ -204,18 +214,22 @@ def _zones(args: argparse.Namespace) -> int:
 
 
 def _measure_contrasts(conn: psycopg.Connection) -> None:
+    """Measure every run that has no zone contrast yet."""
     measured = run_zone_contrasts(conn)
     conn.commit()
     _say(f"zone contrasts: measured {measured} run(s)")
 
 
 def _zone_contrasts(args: argparse.Namespace) -> int:
+    """``zone-contrasts``: measure the runs not measured yet."""
     with psycopg.connect(args.dsn) as conn:
         _measure_contrasts(conn)
     return 0
 
 
 def _backfill(args: argparse.Namespace) -> int:
+    """``backfill``: fetch and load each missing year of a span, then refresh
+    the summaries that depend on them. Safe to repeat after an interruption."""
     manifest = _manifest(args)
     with psycopg.connect(args.dsn) as conn:
         for year in range(args.first, args.last + 1):
@@ -231,6 +245,7 @@ def _backfill(args: argparse.Namespace) -> int:
 
 
 def _export_static(args: argparse.Namespace) -> int:
+    """``export-static``: write the atlas as plain files."""
     # Django is loaded only here, on the DSN asked for: its own connection
     # serves both the API responses and the tiles, so they cannot disagree.
     os.environ["CARBON_ATLAS_DB_URL"] = args.dsn
@@ -258,6 +273,7 @@ def _export_static(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run one command; returns the exit code, 2 for an error the user can fix."""
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)

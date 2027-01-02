@@ -24,6 +24,7 @@ _STATIC_ASSETS = Path(__file__).parent / "web" / "static"
 
 
 def _newest_run_per_year(conn: psycopg.Connection) -> list[RunRecord]:
+    """The runs the map shows: one a year, oldest year first."""
     newest: dict[int, RunRecord] = {}
     for run in list_runs(conn):  # newest first
         newest.setdefault(run.effort_year, run)

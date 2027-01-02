@@ -110,8 +110,9 @@ src = ["src", "tests"]
 exclude = ["*.md"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# D101-D103: every public class, method and function says what it is for.
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "D101", "D102", "D103"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests may use assert-heavy, fixture-heavy patterns freely.
-"tests/**" = ["B", "SIM"]
+"tests/**" = ["B", "SIM", "D"]

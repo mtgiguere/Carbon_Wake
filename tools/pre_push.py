@@ -1,5 +1,5 @@
 """The pre-push guard: gates run with their real exit codes, and no commit goes
-to a branch whose pull request has already merged (RIGOR rules 1 and 6).
+to a branch whose pull request has already merged (RIGOR rules 6 and 9).
 
 Git runs this through ``.githooks/pre-push`` once a clone opts in:
 
