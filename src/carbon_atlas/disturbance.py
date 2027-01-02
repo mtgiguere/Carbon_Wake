@@ -231,20 +231,3 @@ def combine_disturbed(parts: Iterable[DisturbedCarbon]) -> DisturbedCarbon:
         mean_kg += part.mean_kg
         uncertainty_kg += part.uncertainty_kg
     return DisturbedCarbon(mean_kg=mean_kg, uncertainty_kg=uncertainty_kg)
-
-
-def disturbed_carbon_kg(
-    fishing_hours: float, profile: GearProfile, density: CarbonDensity
-) -> DisturbedCarbon:
-    """The organic-carbon mass disturbed by ``fishing_hours`` of towing under
-    ``profile`` on sediment of ``density``.
-
-    Swept area x penetration depth prices the disturbed volume at the cell's
-    OC density; the density's per-pixel uncertainty scales with the same
-    factor — exactly, since the operation is scalar multiplication.
-    """
-    volume_m3 = swept_area_m2(fishing_hours, profile) * profile.penetration_depth_m
-    return DisturbedCarbon(
-        mean_kg=volume_m3 * density.mean,
-        uncertainty_kg=volume_m3 * density.uncertainty,
-    )

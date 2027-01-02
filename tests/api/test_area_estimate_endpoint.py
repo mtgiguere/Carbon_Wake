@@ -111,7 +111,7 @@ def test_an_empty_box_is_an_honest_zero_with_zero_cells(client, run_id):
     assert body["range"]["high"]["aqueous_co2"]["mean_kg"] == 0.0
 
 
-@pytest.mark.parametrize("bbox", ["7.6,53.85,7.7", "a,b,c,d", "7.7,53.95,7.6,53.85"])
+@pytest.mark.parametrize("bbox", ["", "7.6,53.85,7.7", "a,b,c,d", "7.7,53.95,7.6,53.85"])
 def test_a_malformed_or_inverted_bbox_is_a_400(client, run_id, bbox):
     response = client.get(f"/api/runs/{run_id}/estimate/?bbox={bbox}")
     assert response.status_code == 400

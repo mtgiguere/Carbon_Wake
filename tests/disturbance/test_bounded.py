@@ -22,7 +22,6 @@ from carbon_atlas.carbon.density import CarbonDensity
 from carbon_atlas.disturbance import (
     GearProfile,
     bounded_disturbed_carbon_kg,
-    disturbed_carbon_kg,
     swept_area_m2,
 )
 from carbon_atlas.effort.grid import GridCell
@@ -38,6 +37,11 @@ _DENSITY = CarbonDensity(mean=2.0, uncertainty=0.5)
 _CELL_AREA = 1.0e6  # a round 1 km^2 cell keeps the arithmetic legible
 
 
+def _linear_mean_kg(hours: float) -> float:
+    """What the replaced v1 model said: every pass disturbs fresh sediment."""
+    return swept_area_m2(hours, _PROFILE) * _PROFILE.penetration_depth_m * _DENSITY.mean
+
+
 def test_the_2012_hotspot_cell_saturates_at_its_penetrated_volume():
     """The retrospective's own example: 427.6 h in the real Dutch-delta cell
     (SAR ~= 250) must disturb essentially the cell's WHOLE penetrated volume
@@ -50,9 +54,9 @@ def test_the_2012_hotspot_cell_saturates_at_its_penetrated_volume():
     )
 
     ceiling = cell_area * _PROFILE.penetration_depth_m * _DENSITY.mean
-    linear = disturbed_carbon_kg(427.6, _PROFILE, _DENSITY)
+    linear = _linear_mean_kg(427.6)
     assert math.isclose(bounded.mean_kg, ceiling, rel_tol=1e-9)
-    assert linear.mean_kg / bounded.mean_kg > 200.0
+    assert linear / bounded.mean_kg > 200.0
 
 
 def test_at_sar_one_the_footprint_is_one_minus_e_to_the_minus_one():
@@ -80,9 +84,9 @@ def test_light_trawling_matches_the_linear_model():
     bounded = bounded_disturbed_carbon_kg(
         fishing_hours=hours, profile=_PROFILE, density=_DENSITY, cell_area_m2=_CELL_AREA
     )
-    linear = disturbed_carbon_kg(hours, _PROFILE, _DENSITY)
+    linear = _linear_mean_kg(hours)
 
-    assert math.isclose(bounded.mean_kg, linear.mean_kg, rel_tol=1e-3)
+    assert math.isclose(bounded.mean_kg, linear, rel_tol=1e-3)
 
 
 def test_zero_hours_disturb_exactly_nothing():
@@ -116,13 +120,13 @@ def test_bounded_never_exceeds_linear_or_the_physical_ceiling(hours, cell_area_m
         fishing_hours=hours, profile=_PROFILE, density=_DENSITY, cell_area_m2=cell_area_m2
     )
 
-    linear = disturbed_carbon_kg(hours, _PROFILE, _DENSITY)
+    linear = _linear_mean_kg(hours)
     ceiling = cell_area_m2 * _PROFILE.penetration_depth_m * _DENSITY.mean
     # The 1e-290 kg absolute slack exists ONLY for subnormal-float inputs
     # (Hypothesis found hours=5e-324, where denormal rounding makes the two
     # code paths differ at magnitudes of 1e-319 kg). Any real violation of
     # the envelopes would exceed it by hundreds of orders of magnitude.
-    assert bounded.mean_kg <= linear.mean_kg * (1 + 1e-12) + 1e-290
+    assert bounded.mean_kg <= linear * (1 + 1e-12) + 1e-290
     assert bounded.mean_kg <= ceiling * (1 + 1e-12) + 1e-290
 
 

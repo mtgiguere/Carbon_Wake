@@ -143,19 +143,6 @@ PUBLISHED_PRESETS: tuple[ReactivityPreset, ...] = (
 )
 
 
-def get_preset(key: str) -> ReactivityPreset:
-    """The published preset registered under ``key``.
-
-    Raises ``KeyError`` naming the available keys — a typo'd preset must fail
-    loudly and helpfully, never fall back to some default estimate.
-    """
-    for preset in PUBLISHED_PRESETS:
-        if preset.key == key:
-            return preset
-    available = ", ".join(p.key for p in PUBLISHED_PRESETS)
-    raise KeyError(f"unknown preset key {key!r}; available: {available}")
-
-
 def co2_from_disturbed_carbon(disturbed_carbon_mass: float, preset: ReactivityPreset) -> float:
     """CO2 mass produced when ``disturbed_carbon_mass`` of organic carbon is
     disturbed under ``preset``'s remineralization assumption.

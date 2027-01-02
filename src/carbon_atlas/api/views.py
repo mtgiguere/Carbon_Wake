@@ -24,7 +24,6 @@ from carbon_atlas.db.store import (
     load_overlap,
     load_zone_contrast,
     overlap_intersecting,
-    trawled_cells_intersecting,
 )
 from carbon_atlas.disturbance import gear_profiles_for_year
 from carbon_atlas.effort.gears import EFFORT_LAYER_LABEL
@@ -37,7 +36,6 @@ from carbon_atlas.estimates import (
     estimate_region_co2,
 )
 from carbon_atlas.footprint import FOOTPRINT_CAVEATS, FOOTPRINT_METHOD, FootprintBracket
-from carbon_atlas.overlap import TrawledCell
 from carbon_atlas.reactivity.presets import PUBLISHED_PRESETS
 from carbon_atlas.zones import EMODNET_WINDFARMS_SOURCE, ZONE_CAVEATS, zone_contrast
 
@@ -72,13 +70,10 @@ class RunListView(APIView):
         return Response({"runs": [asdict(run) for run in list_runs(_store_connection())]})
 
 
-def _parse_bbox(request: Request) -> BoundingBox:
-    """The ``bbox`` query param (lon_min,lat_min,lon_max,lat_max) as a
-    BoundingBox — refused with a 400, never guessed, when absent, of the
+def _parse_bbox(raw: str) -> BoundingBox:
+    """A ``bbox`` query value (lon_min,lat_min,lon_max,lat_max) as a
+    BoundingBox — refused with a 400, never guessed, when empty, of the
     wrong arity, non-numeric, or inverted."""
-    raw = request.query_params.get("bbox")
-    if raw is None:
-        raise ParseError("missing required query parameter bbox=lon_min,lat_min,lon_max,lat_max")
     parts = raw.split(",")
     if len(parts) != 4:
         raise ParseError(f"bbox must be 4 comma-separated numbers; got {raw!r}")
@@ -87,57 +82,6 @@ def _parse_bbox(request: Request) -> BoundingBox:
         return BoundingBox(lat_min=lat_min, lat_max=lat_max, lon_min=lon_min, lon_max=lon_max)
     except ValueError as exc:
         raise ParseError(f"invalid bbox {raw!r}: {exc}") from exc
-
-
-def _feature(trawled: TrawledCell) -> dict:
-    """One trawled cell as a GeoJSON Feature: the true cell polygon (closed
-    ring on the 0.01-degree corners), hours per gear class and totalled, and
-    the FULL carbon pair."""
-    cell = trawled.cell
-    lon0, lat0 = cell.lon_index / 100, cell.lat_index / 100
-    lon1, lat1 = (cell.lon_index + 1) / 100, (cell.lat_index + 1) / 100
-    return {
-        "type": "Feature",
-        "geometry": {
-            "type": "Polygon",
-            "coordinates": [[[lon0, lat0], [lon1, lat0], [lon1, lat1], [lon0, lat1], [lon0, lat0]]],
-        },
-        "properties": {
-            "fishing_hours": trawled.total_fishing_hours,
-            "fishing_hours_by_gear": trawled.fishing_hours_by_gear,
-            "oc_density": {
-                "mean": trawled.carbon.mean,
-                "uncertainty": trawled.carbon.uncertainty,
-            },
-        },
-    }
-
-
-class RunCellsView(APIView):
-    """A run's trawled cells intersecting a bbox, as GeoJSON."""
-
-    def get(self, request: Request, run_id: int) -> Response:
-        conn = _store_connection()
-        bbox = _parse_bbox(request)
-        try:
-            get_run(conn, run_id)
-        except KeyError as exc:
-            raise NotFound(str(exc)) from exc
-        cells = trawled_cells_intersecting(
-            conn,
-            run_id,
-            lat_min=bbox.lat_min,
-            lat_max=bbox.lat_max,
-            lon_min=bbox.lon_min,
-            lon_max=bbox.lon_max,
-        )
-        return Response(
-            {
-                "type": "FeatureCollection",
-                "count": len(cells),
-                "features": [_feature(cell) for cell in cells],
-            }
-        )
 
 
 class RunCellView(APIView):
@@ -230,7 +174,7 @@ class RunEstimateView(APIView):
         # An optional bbox scopes the estimate to the visitor's own box
         # (IDEAS.md #1): same pure chain, over the cells the box intersects,
         # with the box's own coverage disclosure and caveats.
-        bbox = _parse_bbox(request) if "bbox" in request.query_params else None
+        bbox = _parse_bbox(request.query_params["bbox"]) if "bbox" in request.query_params else None
         if bbox is None:
             result = load_overlap(conn, run_id)
             coverage = {

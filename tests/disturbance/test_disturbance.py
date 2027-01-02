@@ -13,15 +13,11 @@ Written test-first per TDD_CONTRACT.md.
 import math
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
 
-from carbon_atlas.carbon.density import CarbonDensity
 from carbon_atlas.disturbance import (
     DEFAULT_GEAR_PROFILES,
     DisturbedCarbon,
     GearProfile,
-    disturbed_carbon_kg,
     gear_profiles_for_year,
     swept_area_m2,
 )
@@ -54,31 +50,6 @@ def test_swept_area_for_a_realistic_trawl_hour():
     area = swept_area_m2(fishing_hours=1.0, profile=_profile(width_m=63.0, speed_knots=3.1))
 
     assert math.isclose(area, 3.1 * 1852.0 * 63.0, rel_tol=1e-12)
-
-
-def test_disturbed_mass_is_volume_times_density_with_uncertainty_carried():
-    """Swept area x penetration depth prices the disturbed volume at the
-    cell's OC density — and the per-pixel uncertainty scales with it, exactly
-    (scalar multiplication), never dropped."""
-    profile = _profile(width_m=1000.0, speed_knots=1.0, depth_m=0.0244)
-    density = CarbonDensity(mean=2.0, uncertainty=0.5)
-
-    mass = disturbed_carbon_kg(fishing_hours=1.0, profile=profile, density=density)
-
-    expected_volume = 1_852_000.0 * 0.0244
-    assert math.isclose(mass.mean_kg, expected_volume * 2.0, rel_tol=1e-12)
-    assert math.isclose(mass.uncertainty_kg, expected_volume * 0.5, rel_tol=1e-12)
-
-
-def test_zero_fishing_hours_disturbs_exactly_nothing():
-    """The lower boundary is valid and meaningful: no effort, no disturbance,
-    and no uncertainty about it."""
-    mass = disturbed_carbon_kg(
-        fishing_hours=0.0, profile=_profile(), density=CarbonDensity(mean=5.0, uncertainty=1.0)
-    )
-
-    assert mass.mean_kg == 0.0
-    assert mass.uncertainty_kg == 0.0
 
 
 @pytest.mark.parametrize("hours", [-0.1, float("nan"), float("inf")])
@@ -170,51 +141,6 @@ def test_every_default_profile_carries_its_provenance():
         assert "eigaard" in provenance
         assert "hiddink" in provenance
     assert "midwater" in DEFAULT_GEAR_PROFILES["trawlers"].provenance.lower()
-
-
-_hours = st.floats(min_value=0.0, max_value=1e5, allow_nan=False, allow_infinity=False)
-
-
-@given(hours=_hours)
-def test_disturbed_mass_is_linear_in_effort(hours):
-    """Property: doubling the hours exactly doubles the disturbed mass and
-    its uncertainty — the model has no hidden thresholds or saturation."""
-    profile = _profile()
-    density = CarbonDensity(mean=3.0, uncertainty=0.7)
-
-    single = disturbed_carbon_kg(fishing_hours=hours, profile=profile, density=density)
-    double = disturbed_carbon_kg(fishing_hours=2 * hours, profile=profile, density=density)
-
-    assert math.isclose(double.mean_kg, 2 * single.mean_kg, rel_tol=1e-9, abs_tol=1e-12)
-    assert math.isclose(
-        double.uncertainty_kg, 2 * single.uncertainty_kg, rel_tol=1e-9, abs_tol=1e-12
-    )
-
-
-@given(
-    hours=_hours,
-    mean=st.floats(min_value=0.0, max_value=100.0, allow_nan=False, allow_infinity=False),
-    unc=st.floats(min_value=0.0, max_value=100.0, allow_nan=False, allow_infinity=False),
-)
-def test_disturbed_mass_scales_the_uncertainty_by_exactly_the_disturbed_volume(hours, mean, unc):
-    """Property: over the whole physical input domain the mass and its
-    uncertainty are non-negative, and the uncertainty is EXACTLY the density
-    uncertainty times the disturbed volume — the same factor as the mean, so
-    the pair can never drift apart. (Hypothesis found that a naive 'nonzero
-    in, nonzero out' claim is false in IEEE floats: ~5e-184 x ~5e-184
-    underflows to 0.0 — so the pinned claim is the algebraic identity.)"""
-    profile = _profile()
-    mass = disturbed_carbon_kg(
-        fishing_hours=hours,
-        profile=profile,
-        density=CarbonDensity(mean=mean, uncertainty=unc),
-    )
-
-    volume = swept_area_m2(hours, profile) * profile.penetration_depth_m
-    assert mass.mean_kg >= 0.0
-    assert mass.uncertainty_kg >= 0.0
-    assert mass.mean_kg == volume * mean
-    assert mass.uncertainty_kg == volume * unc
 
 
 # --- Year-resolved profiles (ADR-0012 consequence c, executed) ---------------
