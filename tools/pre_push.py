@@ -9,10 +9,12 @@ Standard library only.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
 from collections.abc import Callable
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -43,14 +45,48 @@ def refusal(branch: str, pulls: list[dict]) -> str | None:
     return None
 
 
-def pull_requests(repo: str, branch: str) -> list[dict]:
-    """Every pull request ever opened from ``branch``; public, so no token."""
+def stored_password(
+    *, run: Callable[..., subprocess.CompletedProcess] = subprocess.run
+) -> str | None:
+    """The GitHub password git itself pushes with; None if it has none. Never prompts."""
+    answer = run(
+        ["git", "credential", "fill"],
+        input=b"protocol=https\nhost=github.com\n\n",  # bytes: git refuses Windows line endings
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+        capture_output=True,
+    )
+    if answer.returncode != 0:
+        return None
+    fields = dict(line.split("=", 1) for line in answer.stdout.decode().splitlines() if "=" in line)
+    return fields.get("password")
+
+
+def pull_requests(
+    repo: str,
+    branch: str,
+    *,
+    opener: Callable = urlopen,
+    password: Callable[[], str | None] = stored_password,
+) -> list[dict]:
+    """Every pull request ever opened from ``branch``.
+
+    They are public, so this asks anonymously. GitHub allows few anonymous
+    questions an hour; past that it asks again with git's own stored password.
+    """
     head = quote(f"{repo.split('/')[0]}:{branch}")
     request = Request(
         f"https://api.github.com/repos/{repo}/pulls?state=all&per_page=100&head={head}",
         headers={"User-Agent": "pre-push-hook"},
     )
-    with urlopen(request, timeout=20) as response:
+    try:
+        response = opener(request, timeout=20)
+    except HTTPError as error:
+        secret = password() if error.code in (403, 429) else None
+        if secret is None:
+            raise
+        request.add_unredirected_header("Authorization", f"Bearer {secret}")
+        response = opener(request, timeout=20)
+    with response:
         return json.load(response)
 
 
