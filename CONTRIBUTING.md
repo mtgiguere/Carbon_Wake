@@ -7,13 +7,15 @@ first. This file covers the mechanical gates; those two cover the discipline.
 
 ```sh
 py -3.12 -m venv .venv
-./.venv/Scripts/python.exe -m pip install -e ".[dev]"   # Windows
-# source .venv/bin/activate && pip install -e ".[dev]"  # POSIX
+./.venv/Scripts/python.exe -m pip install -e ".[dev]" -c constraints.txt   # Windows
+# source .venv/bin/activate && pip install -e ".[dev]" -c constraints.txt  # POSIX
+playwright install chromium             # for the browser tests
+git config core.hooksPath .githooks     # checks every push (below)
 ```
 
 ## The gates
 
-CI runs four gates on every push and PR (`.github/workflows/ci.yml`). They are
+CI runs these gates on every PR and every merge to main (`.github/workflows/ci.yml`). They are
 reproducible locally with the identical tools — run them before you push and CI
 holds no surprises:
 
@@ -33,6 +35,17 @@ ruff check . && ruff format --check . && \
   pip-audit $(python tools/vuln_exceptions.py args .github/vuln-exceptions.toml) && \
   bandit -r src -q
 ```
+
+CI also builds the deployment image and refuses any installed package that is
+not in `constraints.txt`. The live site publishes only after all of it passes
+on `main`.
+
+**The push check** (`tools/pre_push.py`) runs lint and format and refuses a
+push to `main` or to a branch whose pull request has already merged. Never
+pipe a gate into `tail` or `head`: the pipe hides its exit code.
+
+**Versions** are pinned in `constraints.txt` (ADR-0020). Dependabot proposes
+updates weekly. When you add a dependency, add what `pip freeze` shows for it.
 
 ### On the coverage floor
 
