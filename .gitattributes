@@ -2,3 +2,6 @@
 # (Blind spot A). Git must never normalize their line endings — a byte-for-byte
 # copy is the whole point.
 tests/fixtures/real/** -text
+
+# Shell scripts run by git must keep Unix line endings.
+.githooks/* text eol=lf

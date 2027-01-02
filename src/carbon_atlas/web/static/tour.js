@@ -38,9 +38,13 @@
   var visit = 0;    // changes with every step; stale choreography checks it and stops
   var films = {};   // year -> layer id
 
+  // A count with thousands separators.
   function whole(n) { return Math.round(n).toLocaleString("en-US"); }
+  // A promise that settles after `ms`.
   function wait(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 
+  // Settles once `check` passes, or at the limit: a slow network delays the tour,
+  // never strands it.
   function until(check, limitMs) {
     var started = Date.now();
     return new Promise(function (done) {
@@ -50,6 +54,7 @@
     });
   }
 
+  // Settles when the map has finished drawing, or after six seconds.
   function drawn() {
     return new Promise(function (done) {
       var finish = function () { map.off("idle", finish); done(); };
@@ -59,6 +64,7 @@
     });
   }
 
+  // Moves the camera; at once for visitors who asked for reduced motion.
   function fly(camera, ms) {
     if (calm) { map.jumpTo(camera); return Promise.resolve(); }
     return new Promise(function (done) {
@@ -67,14 +73,17 @@
     });
   }
 
+  // Removes every layer and source whose name starts with `prefix`.
   function removeLayers(prefix) {
     var style = map.getStyle();
     style.layers.forEach(function (l) { if (l.id.indexOf(prefix) === 0) map.removeLayer(l.id); });
     Object.keys(style.sources).forEach(function (s) { if (s.indexOf(prefix) === 0) map.removeSource(s); });
   }
 
+  // The latest year's run: the one the tour talks about.
   function newestRun() { return A.runForYear(A.years[A.years.length - 1]); }
 
+  // Replaces the card's text. Paragraphs are strings or ready-made elements.
   function say(title, paragraphs) {
     body.replaceChildren(el("h2", title));
     paragraphs.forEach(function (p) { body.appendChild(typeof p === "string" ? el("p", p) : p); });
@@ -82,6 +91,7 @@
 
   /* ---------- 1. the film ---------- */
 
+  // Shows one year of the film and hides the others.
   function showFilmYear(year) {
     tour.filmYear = year;
     tour.filmYearsPlayed.push(year);
@@ -91,6 +101,7 @@
     document.getElementById("tour-year").textContent = String(year);
   }
 
+  // Step 1: trawling, year by year.
   function film(mine) {
     var years = calm ? A.years.slice(-1) : A.years;
     say("Every year, trawlers comb this seabed", [
@@ -131,6 +142,7 @@
 
   /* ---------- 2. the columns ---------- */
 
+  // The mapped square with the most hours among the tiles now loaded.
   function busiestSquare(source) {
     return map.querySourceFeatures(source, { sourceLayer: "cells", filter: isMapped })
       .map(function (f) { return f.properties; })
@@ -138,8 +150,10 @@
       .reduce(function (best, p) { return !best || p.fishing_hours > best.fishing_hours ? p : best; }, null);
   }
 
+  // Column height by hours per km2, at `share` of its full size while rising.
   function columnHeight(share) { return ["*", density, KM_PER_DENSITY * 1000 * share]; }
 
+  // Step 2: the newest year as columns, tilted toward the busiest square.
   function columns(mine) {
     var run = newestRun();
     say("Now stand it up", [
@@ -179,23 +193,27 @@
 
   /* ---------- 3. the dispute ---------- */
 
+  // The estimates at the two ends of the published range.
   function ends() {
     var estimate = A.regionEstimate, byKey = {};
     estimate.estimates.forEach(function (e) { byKey[e.preset.key] = e; });
     return { low: byKey[estimate.range.low.preset_key], high: byKey[estimate.range.high.preset_key] };
   }
 
+  // How many times larger the high end is, to two significant digits.
   function factorText(e) {
     var ratio = e.high.aqueous_co2.mean_kg / e.low.aqueous_co2.mean_kg;
     return isFinite(ratio) ? Number(ratio.toPrecision(2)).toLocaleString("en-US") + "×" : "";
   }
 
+  // Settles when the newest year's region estimate has arrived.
   function newestEstimate() {
     return until(function () {
       return A.regionEstimate && A.regionEstimate.effort_year === newestRun().effort_year;
     }, 60000);
   }
 
+  // One end of the range as a figure and a bar, `share` of the full width.
   function bar(which, entry, share) {
     var box = el("div", null, { class: "tour-end" });
     box.appendChild(el("div", A.co2Text(entry.aqueous_co2), { id: "tour-" + which, class: "figure" }));
@@ -207,6 +225,7 @@
     return box;
   }
 
+  // Step 3: both ends of the CO2 range, to scale.
   function dispute(mine) {
     say("So how much CO₂ is that?", ["Working it out…"]);
     A.setOverlayVisible(true);
@@ -229,6 +248,7 @@
 
   /* ---------- 4. the unknown, 5. your turn ---------- */
 
+  // Step 4: fades the mapped cells so the unmapped effort stands out.
   function unknown() {
     var run = newestRun();
     var share = run.fishing_hours_unmapped / (run.fishing_hours_unmapped + run.fishing_hours_mapped);
@@ -245,6 +265,7 @@
     return fly(SEA, 1200);
   }
 
+  // Step 5: hands the map over.
   function yours() {
     var audit = el("p", "Our own review once caught this model overstating by 3.4×. The mistake and " +
       "the fix are both published. ");
@@ -270,6 +291,7 @@
     { name: "yours", enter: yours },
   ];
 
+  // Undoes whatever a step did to the map.
   function tidy() {
     map.stop();
     removeLayers("tour-");
@@ -278,6 +300,7 @@
     map.setPaintProperty("cells-unmapped", "fill-opacity", 0.55);
   }
 
+  // Opens a step. Work left over from the last one sees `visit` change and stops.
   function go(index) {
     var mine = ++visit;
     tour.settled = null;
@@ -291,11 +314,13 @@
     });
   }
 
+  // Puts the front door away.
   function closeIntro() {
     intro.hidden = true;
     document.body.classList.remove("greeting");
   }
 
+  // Starts the tour on the newest year, with the wind farms out of the way.
   function start() {
     closeIntro();
     A.selectYear(newestRun().effort_year);
@@ -306,6 +331,7 @@
     go(0);
   }
 
+  // Ends the tour and gives the whole map back.
   function leave() {
     visit += 1;
     at = -1;

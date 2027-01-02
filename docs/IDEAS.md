@@ -20,7 +20,7 @@ hours, disturbed carbon, the Sala↔Hiddink range, caveats attached. Turns the
 visitor from spectator into investigator — a journalist interrogates their
 coastline, a policy reader their proposed closure.
 
-- **Cost: days.** The PostGIS bbox machinery exists (`trawled_cells_intersecting`,
+- **Cost: days.** The PostGIS bbox machinery exists (now `overlap_intersecting`,
   the estimate chain); this is one region-scoped estimate endpoint plus a map
   draw interaction.
 - **Honesty:** a hypothetical closure DISPLACES effort rather than deleting

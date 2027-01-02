@@ -40,6 +40,7 @@
   // the same responses, saved as .json beside the page.
   var isStatic = document.documentElement.hasAttribute("data-static");
 
+  // Where an API answer lives: a saved file on the static site, the server otherwise.
   function api(path) {
     return isStatic ? "api/" + path + ".json" : "/api/" + path + "/";
   }
@@ -57,6 +58,7 @@
   // never requested. A listed tile that fails to load is an error, not sea.
   var tileIndexes = {};
 
+  // The set of tiles a run has, fetched once; a failed fetch is tried again.
   function tileIndex(runId) {
     if (!tileIndexes[runId]) {
       tileIndexes[runId] = fetch(api("runs/" + runId + "/tiles"))
@@ -81,6 +83,7 @@
     });
   }
 
+  // A response's JSON; an error status is a failure, never an empty answer.
   function json(response) {
     if (!response.ok) throw new Error("HTTP " + response.status);
     return response.json();
@@ -111,6 +114,7 @@
 
   /* ---------- helpers ---------- */
 
+  // A new element. Text is set as text, never as HTML.
   function el(tag, text, attrs) {
     var node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -118,6 +122,7 @@
     return node;
   }
 
+  // A mass in t, kt or Mt, to three significant digits.
   function tonnes(kg) {
     var t = kg / 1000.0;
     if (t >= 1e6) return (t / 1e6).toPrecision(3) + " Mt";
@@ -132,6 +137,7 @@
     return Math.round(kg / 1000.0).toLocaleString("en-US") + " t";
   }
 
+  // A CO2 mass with its uncertainty, and the exact tonnes when it is large.
   function co2Text(quantity) {
     var text = tonnes(quantity.mean_kg) + " ± " + tonnes(quantity.uncertainty_kg);
     if (quantity.mean_kg >= 1e6) text += " (" + exactTonnes(quantity.mean_kg) + ")";
@@ -147,12 +153,14 @@
     return rounded >= 1000 ? Math.round(rounded).toLocaleString("en-US") : String(rounded);
   }
 
+  // An everyday-unit count with its uncertainty.
   function anchorCountText(anchor) {
     return unitsText(anchor.mean_units) + " ± " + unitsText(anchor.uncertainty_units);
   }
 
   /* ---------- the map ---------- */
 
+  // The ?basemap=none background: a plain sea, nothing fetched.
   function blankStyle() {
     return {
       version: 8,
@@ -195,6 +203,7 @@
     80, "#a50026",
   ];
 
+  // Takes the displayed run's cells off the map.
   function removeOverlay() {
     ["cells-mapped", "cells-unmapped"].forEach(function (id) {
       if (map.getLayer(id)) map.removeLayer(id);
@@ -202,6 +211,8 @@
     if (map.getSource("cells")) map.removeSource("cells");
   }
 
+  // Draws a run's cells, replacing the last run's. Unmapped cells are their own
+  // grey layer: no carbon value is not a low one.
   function addOverlay(runId) {
     removeOverlay();
     map.addSource("cells", cellSource(runId));
@@ -229,6 +240,7 @@
 
   /* ---------- reference zones: offshore wind farms (ADR-0018) ---------- */
 
+  // Draws the wind farms and shows their on/off control.
   function addZones(collection) {
     map.addSource("zones", { type: "geojson", data: collection });
     // A faint categorical fill (this is a ZONE, not a measured quantity —
@@ -290,6 +302,7 @@
 
   var presetStops = [];
 
+  // The panel's default view: both ends of the published range, never one number.
   function renderRange() {
     var estimate = window.__atlas.estimate;
     var box = document.getElementById("estimate-range");
@@ -336,6 +349,7 @@
     document.getElementById("preset-detail").hidden = true;
   }
 
+  // One preset's figures, with what its source did and did not claim.
   function renderPreset(entry) {
     var box = document.getElementById("preset-detail");
     box.replaceChildren();
@@ -371,6 +385,8 @@
     box.hidden = false;
   }
 
+  // Puts an estimate, the region's or a drawn box's, on the panel: its range,
+  // caveats and coverage, and the slider over its presets.
   function renderEstimate(estimate) {
     window.__atlas.estimate = estimate;
     if (!estimate.area) window.__atlas.regionEstimate = estimate;
@@ -408,11 +424,13 @@
 
   /* ---------- the cumulative footprint (ADR-0017) ---------- */
 
+  // A fraction as a percentage; one decimal below 10 %.
   function pct(fraction) {
     var value = fraction * 100;
     return (value < 10 ? value.toFixed(1) : value.toFixed(0)) + " %";
   }
 
+  // Square meters as whole km².
   function km2(m2) {
     return Math.round(m2 / 1e6).toLocaleString("en-US") + " km²";
   }
@@ -470,8 +488,10 @@
 
   /* ---------- the zone contrast line (ADR-0018) ---------- */
 
+  // Hours per km², to two decimals.
   function density(value) { return value.toFixed(2) + " h/km²"; }
 
+  // How many farms a row covers, and how many it could not measure.
   function farmsText(row) {
     var text = row.farms + (row.farms === 1 ? " farm" : " farms");
     if (row.farms_without_year) {
@@ -480,6 +500,7 @@
     return text;
   }
 
+  // Inside against ring, with the ratio only when there is one.
   function contrastText(row) {
     if (row.inside_density === null) return "no farm measurable";
     var text = "inside " + density(row.inside_density) + " vs ring " + density(row.ring_density);
@@ -487,6 +508,7 @@
     return text + " — ratio " + row.ratio.toFixed(2);
   }
 
+  // The wind-farm comparison for the run on screen; hidden when not measured.
   function renderZoneContrast(zc) {
     var box = document.getElementById("zone-contrast");
     box.replaceChildren();
@@ -521,6 +543,7 @@
   var dragStart = null;
   var runStatus = "";  // the run's own status line, restored after draw-mode prompts
 
+  // The rectangle between two corners, dragged in any direction.
   function boxGeoJSON(a, b) {
     var w = Math.min(a.lng, b.lng), e = Math.max(a.lng, b.lng);
     var s = Math.min(a.lat, b.lat), n = Math.max(a.lat, b.lat);
@@ -528,6 +551,7 @@
       coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } };
   }
 
+  // Draws the visitor's box, or clears it when given null.
   function setBox(feature) {
     var data = feature ? { type: "FeatureCollection", features: [feature] }
                        : { type: "FeatureCollection", features: [] };
@@ -539,6 +563,7 @@
       paint: { "line-color": "#111111", "line-width": 2.5 } });
   }
 
+  // Gives dragging back to the map.
   function exitDrawMode() {
     drawing = false;
     dragStart = null;
@@ -546,15 +571,24 @@
     map.getCanvas().style.cursor = "";
   }
 
+  var askedBox = null;  // the box on screen, answered or not; null for the whole region
+
+  // Answers can arrive out of order. One for a year or box no longer on screen
+  // is dropped, so a figure never stands beside a map it does not describe.
   function fetchAreaEstimate(run, bbox) {
+    askedBox = bbox;
+    function outdated() { return bbox !== askedBox || run !== window.__atlas.currentRun; }
     return data.area(run, bbox)
       .then(function (estimate) {
+        if (outdated()) return;
         window.__atlas.area = { bbox: bbox, estimate: estimate };
         renderEstimate(estimate);
         document.getElementById("clear-area").hidden = false;
         statusBox.textContent = runStatus;
       })
-      .catch(function (error) { statusBox.textContent = "failed to load area estimate: " + error; });
+      .catch(function (error) {
+        if (!outdated()) statusBox.textContent = "failed to load area estimate: " + error;
+      });
   }
 
   document.getElementById("draw-area").addEventListener("click", function () {
@@ -566,6 +600,7 @@
 
   document.getElementById("clear-area").addEventListener("click", function () {
     window.__atlas.area = null;
+    askedBox = null;
     setBox(null);
     document.getElementById("clear-area").hidden = true;
     if (window.__atlas.regionEstimate) renderEstimate(window.__atlas.regionEstimate);
@@ -602,6 +637,7 @@
   var cellPopup = null;
   var cellRequest = 0;      // only the newest request may render
 
+  // A message about the link that was opened; empty text hides it.
   function showNotice(text) {
     var box = document.getElementById("link-notice");
     box.textContent = text || "";
@@ -617,6 +653,7 @@
       null, "", "?" + query.toString().replace(/%2C/g, ",") + window.location.hash);
   }
 
+  // Outlines the open cell, or clears the outline when given null.
   function setOutline(bounds) {
     var data = { type: "FeatureCollection", features: bounds ? [boxGeoJSON(
       { lng: bounds.lon_min, lat: bounds.lat_min }, { lng: bounds.lon_max, lat: bounds.lat_max })] : [] };
@@ -626,12 +663,14 @@
       paint: { "line-color": "#111111", "line-width": 3 } });
   }
 
+  // Takes the popup down without treating it as the visitor closing the cell.
   function removePopup() {
     var old = cellPopup;
     cellPopup = null;  // first, so its close event is not taken for the visitor's
     if (old) old.remove();
   }
 
+  // Closes the open cell, and drops any answer still on its way.
   function closeCell() {
     cellRequest += 1;
     removePopup();
@@ -639,10 +678,12 @@
     selectedCell = null;
   }
 
+  // Hours, to three significant digits.
   function hoursText(hours) {
     return hours.toLocaleString("en-US", { maximumSignificantDigits: 3 }) + " h";
   }
 
+  // The popup for one cell; `missing` says why there are no figures to show.
   function cellContent(key, year, cell, missing) {
     var box = el("div", null, { class: "cell-popup" });
     box.appendChild(el("strong", "Cell " + key + ", " + year));
@@ -663,12 +704,14 @@
     return box;
   }
 
+  // The corners, in degrees, of the cell a key names.
   function boundsOf(key) {
     var index = key.split(",").map(Number);
     return { lat_min: index[0] / 100, lat_max: (index[0] + 1) / 100,
              lon_min: index[1] / 100, lon_max: (index[1] + 1) / 100 };
   }
 
+  // Brings a point into view, close enough to see a single cell.
   function centerOn(point) {
     // Center within the part of the map the panel leaves free, when there is one.
     var panel = document.getElementById("panel").getBoundingClientRect();
@@ -733,8 +776,11 @@
 
   /* ---------- runs and the year axis ---------- */
 
+  // Show a run: its tiles at once, its figures when they arrive, unless the
+  // visitor has moved to another year by then.
   function selectRun(run) {
     window.__atlas.currentRun = run;
+    function outdated() { return run !== window.__atlas.currentRun; }
     addOverlay(run.id);
     runStatus =
       run.effort_year + ", run " + run.id + ": " +
@@ -743,19 +789,27 @@
       " on unmapped seafloor (shown grey — unknown, not zero)";
     statusBox.textContent = runStatus;
     fetch(api("runs/" + run.id + "/estimate"))
-      .then(function (r) { return r.json(); })
+      .then(json)
       .then(function (estimate) {
+        if (outdated()) return;
         window.__atlas.regionEstimate = estimate;
-        if (window.__atlas.area) return fetchAreaEstimate(run, window.__atlas.area.bbox);
+        if (askedBox) return fetchAreaEstimate(run, askedBox);
         renderEstimate(estimate);
       })
-      .catch(function (error) { statusBox.textContent = "failed to load estimate: " + error; });
+      .catch(function (error) {
+        if (!outdated()) statusBox.textContent = "failed to load estimate: " + error;
+      });
     fetch(api("runs/" + run.id + "/zone-contrast"))
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (zc) { window.__atlas.zoneContrast = zc; renderZoneContrast(zc); })
-      .catch(function () { window.__atlas.zoneContrast = null; renderZoneContrast(null); });
+      .catch(function () { return null; })
+      .then(function (zc) {
+        if (outdated()) return;
+        window.__atlas.zoneContrast = zc;
+        renderZoneContrast(zc);
+      });
   }
 
+  // Sets up the year slider, then opens the year and cell the address asks for.
   function wireYears(runs) {
     // One run per year on the axis (the newest run wins a duplicate year).
     var byYear = {};

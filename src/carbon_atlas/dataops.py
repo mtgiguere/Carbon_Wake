@@ -30,6 +30,7 @@ CARBON_SOURCE_TEXT = (
 
 
 def effort_source_text(year: int) -> str:
+    """The citation a run of ``year`` carries for its fishing effort."""
     return (
         "Global Fishing Watch, AIS-based Apparent Fishing Effort v3.0, fleet-daily "
         f"0.01deg, year {year} (Zenodo 10.5281/zenodo.14982712, CC BY-NC 4.0)"

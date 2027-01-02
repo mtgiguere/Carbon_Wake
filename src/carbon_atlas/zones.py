@@ -72,6 +72,7 @@ class WindFarmZone:
 
 
 def _coordinates(geometry: Mapping) -> list[list[float]]:
+    """Every vertex of a polygon or multipolygon; any other shape is refused."""
     kind = geometry.get("type")
     if kind == "Polygon":
         return [point for ring in geometry["coordinates"] for point in ring]

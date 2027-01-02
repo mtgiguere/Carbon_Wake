@@ -106,6 +106,7 @@ def disturbed_from_cells(
 
 
 def _preset_co2(disturbed: DisturbedCarbon, preset: ReactivityPreset) -> PresetCO2:
+    """One preset's CO2: mean and uncertainty take the same path through the core."""
     mean = estimate_co2(disturbed.mean_kg, preset)
     uncertainty = estimate_co2(disturbed.uncertainty_kg, preset)
     return PresetCO2(

@@ -24,10 +24,10 @@ footnoted behind it.
 | What are we building, and why these tools? | `PROJECT_SPEC.md` |
 | How is it built; what are the layers and rules? | `docs/ARCHITECTURE.md` |
 | Why is TDD non-negotiable here? (real bugs, real evidence) | `TDD_CONTRACT.md` |
-| Every irreversible decision, with context and consequences | `docs/DECISIONS.md` (ADR-0001…0013) |
+| Every irreversible decision, with context and consequences | `docs/DECISIONS.md` |
 | The provenance of every scientific number, flag by flag | `docs/SCIENCE_BASIS.md` |
 | What the data spike verified about sources and licenses | `docs/DATA_SPIKE.md` |
-| How we'll present this honestly to non-experts (planned) | `docs/SHOWCASE_SPIKE.md` |
+| How this is presented honestly to non-experts | `docs/SHOWCASE_SPIKE.md` |
 | The mechanical gates and how to run them | `CONTRIBUTING.md` |
 
 ## The verification discipline
@@ -68,27 +68,26 @@ with both gears" when the assertion meant "cells with any dredge record" (33)
   rows, not our Python.
 - **API:** tests require the word "midwater" in the effort-layer label,
   `null` (never 0) where Sala said "unknown", derivation notes on inferred
-  fractions, and the model caveats inside every estimate payload — including
-  the currently-known saturation flaw (below).
+  fractions, and the model caveats inside every estimate payload.
 - **Absence ≠ zero, everywhere:** an unmapped cell is `None`/`NULL`, never a
   0; a recorded zero survives as 0.0; the distinction reaches the schema.
 - **Unmapped effort is a first-class result** — counted, stored, served —
   because a map that quietly discards what it cannot color lies by omission.
 
-## The testing discipline, quantified (as of 2026-08-24)
+## The testing discipline
 
-203 tests across seven suites (pure cores, ingest, db, etl, api), all written
-RED-first; 100% line+branch coverage held as a *floor, not a verification
+Tests are written RED-first, and CI shows how many there are today; 100%
+line+branch coverage of the Python is held as a *floor, not a verification
 claim* (see TDD_CONTRACT.md on why coverage proves execution, not behavior);
 Hypothesis property tests on every pure module. Properties have caught real
 issues twice: an IEEE-float underflow that falsified a naive "nonzero in,
 nonzero out" claim (the test now pins the exact algebraic identity), and the
 grid round-trip guarantee that float noise can never split a cell.
 
-Two structural properties deserve mention because they guard shortcuts: the
-SQL moment-sum path is property-tested to equal the per-cell model *exactly*,
-and CO2 uncertainty flows through the same reactivity-core functions as the
-mean, so the pair cannot drift apart.
+Two structural properties deserve mention: CO2 uncertainty flows through the
+same reactivity-core functions as the mean, so the pair cannot drift apart; and
+the one piece of science repeated in JavaScript, for the static site, is tested
+against the live API's answers.
 
 ## Mutation audit — 2026-09-10 (the project's first)
 
@@ -196,6 +195,7 @@ and each was caught.
 | 2026-09-10 | Spike figures for the wind-farm contrast were written into the ADR, SCIENCE_BASIS, README, and IDEAS an hour before the product computed its own — which differed (UK ratio 0.48 → 0.81) once unknown-year and under-construction farms were excluded | numbers entered the record from an exploratory query, not from the product's stored computation | all four documents corrected the same day, both figures kept with the reason they differ; rule 8 below |
 | 2026-09-08 | Playwright page tests could see each other's seeded runs and summaries — benign until a "no summary computed" test met the previous test's summary | Django's transactional flush covers Django-managed tables only; the ETL-owned raw tables were never emptied between tests (latent since the first page test) | `tests/web/conftest.py` empties every ETL-owned table before each transactional page test — rule 1 again: the boundary tests must own their own state |
 | 2026-09-10 | Rule 6, REPEATED: a follow-up commit (CLI progress flushing) was pushed to `feat/data-ops-cli` after its PR had been merged — no CI ran on it | worked for hours on a branch without re-checking its PR state; the merge happened while the follow-up was being written | cherry-picked onto a fresh branch with its own PR; the rule now reads: before ANY push, check the branch's PR state, not only after a merge you saw |
+| 2026-12-31 | **One year's CO2 figures beside another year's map**: moving the year slider quickly could leave the panel on whichever year's answer arrived last (same for drawn boxes). Live since the year axis shipped on 2026-08-27; found by reading the code, not by a test or a user. How often anyone saw it is unknown | the page rendered every answer that arrived without asking whether it was still wanted; cell details had this guard, years and boxes did not | an answer for a year or box no longer on screen is dropped; `tests/web/test_late_answers.py` holds requests back to force the wrong order |
 
 ## Current scientific status — read this before citing any number
 
@@ -258,6 +258,20 @@ so far, each traceable to a row above:
    computation** (2026-09-10). A spike's figures may appear in a spike note,
    labeled as such; an ADR, README, or SCIENCE_BASIS section quotes only what
    the product computed and stored, with the run/summary it came from.
+9. **A repeated mistake gets an automated check, not another paragraph**
+   (2026-12-31). Rules 1, 6 and 7 were each broken again after being written
+   down. What stopped a repeat was always something that runs.
+10. **Versions are pinned and change only in their own pull request**
+   (2026-12-31, ADR-0020). Three of the first four CI failures were a
+   dependency changing under us.
+11. **Every number, color and control on screen has a test that has been seen
+   to fail when it is wrong** (2026-12-31). Rule 5 asked whether something was
+   drawn; this asks whether it means the right thing. See the second mutation
+   audit.
+12. **Nothing publishes unless CI passed** (2026-12-31, ADR-0020).
+13. **Documents carry no counts and no "we are here"** (2026-12-31). A fact that
+   moves belongs where it is computed. `tests/tools/test_docs.py` enforces
+   this, and that every file, decision and API route the documents name is real.
 
 ## What's deliberately NOT here
 
@@ -265,11 +279,9 @@ No new oceanographic science. No point estimates of a disputed quantity. No
 CO2 figure without a citation trail. No uncertainty silently dropped, and no
 map layer named for something the data cannot support.
 
-## Roadmap discipline
+## What comes next
 
-Next, in order: (1) ~~the bounded saturation model~~ — done 2026-08-26
-(ADR-0014; the naive model said 12.47 Mt, the bounded one says 3.66 Mt);
-(2) ~~the showcase/storytelling spike~~ — done 2026-08-26
-(docs/SHOWCASE_SPIKE.md: audience, storyboard, visual-honesty policy,
-verified tech foundations); (3) the frontend map. Each is its own set of
-RED→GREEN cycles, and this document gets updated when reality contradicts it.
+Nothing is scheduled. Options, each with its cost and risk, are in
+`docs/IDEAS.md`; the largest is `docs/VALIDATION_SPIKE.md`. Whatever is picked
+is its own set of RED→GREEN cycles, and this document gets updated when reality
+contradicts it.

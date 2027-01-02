@@ -259,6 +259,9 @@ not re-proofs of SQL. (b) When the disturbed-carbon model lands, estimate
 endpoints get added alongside it, citations first. (c) GeoDjango can still be
 adopted later by its own ADR if tile serving demands it.
 
+**Amendment 2027-01-01.** The bbox-scoped cells endpoint is removed: tiles
+(ADR-0015) and the single-cell endpoint replaced it, and nothing called it.
+
 ---
 
 ## 2026-08-24 — ADR-0012: The v1 disturbed-carbon model — Sala's chain, honestly downscaled
@@ -606,3 +609,60 @@ an exception is still a human's pull request; the workflow only says when.
 (c) GitHub disables scheduled workflows in public repositories after 60 days
 without activity. The push trigger covers the next merge, but the schedule
 must then be re-enabled by hand in the Actions tab.
+
+---
+
+## 2026-12-31 — ADR-0020: Pinned versions, and nothing publishes without CI
+
+**Context.** Three of the project's first four CI failures were not our code:
+a ruff release (2026-08-14, ADR-0007), an affine release (2026-09-07), and a
+Pillow advisory (2026-12-31). ADR-0004 and ADR-0007 left versions open to
+follow the latest; the cost was failures landing in unrelated pull requests.
+Separately, the site published on every push to main without waiting for CI,
+and six CI runs on main were cancelled by the next merge.
+
+**Decision.**
+
+1. `constraints.txt` pins every installed package. CI, the site build, and the
+   image all install with it, and CI fails on an installed package it does not
+   list. `pyproject.toml` keeps its open ranges: they say what we need.
+   This supersedes the unpinned stance of ADR-0007.
+2. Dependabot proposes updates weekly, grouped, through a pull request.
+3. Publishing is a job of the CI workflow that needs every other job, on main
+   only. Main's running checks are never cancelled.
+4. `tools/pre_push.py` runs as an opt-in git hook. It replaces two written
+   rules that were each broken twice: check the branch's pull request before
+   any push, and never hide a gate's exit code.
+
+**Consequences.** (a) A new advisory can still turn the audit gate red; that
+is its job, and ADR-0019 covers the case with no fix. (b) Build tools fetched
+in isolation (setuptools) are not pinned. (c) Every merge to main republishes,
+documentation included; it costs a minute and keeps the rule simple. (d) If two
+merges queue behind a running check, only the newest of them is checked.
+
+---
+
+## 2026-12-31 — ADR-0021: The public atlas is a static site
+
+**Context.** The Docker Compose stack needs a server that is always on, and
+there is no budget for one. New data arrives a year at a time. The spike
+(docs/STATIC_SPIKE.md) measured that all thirteen years fit on GitHub Pages.
+
+**Decision.**
+
+1. The public atlas is plain files, written by `python -m carbon_atlas
+   export-static` and hosted on GitHub Pages. PostGIS and Django stay as the
+   pipeline, the local app, and the source of every exported answer.
+2. JSON files are the API's own responses, saved. Cell details and drawn areas
+   are answered in the browser from each cell's exact stored values.
+3. That repeats one formula in JavaScript, the bounded disturbed carbon
+   (ADR-0014). The live API is its test oracle. No preset arithmetic is
+   repeated: a box's CO2 is the region's own figure, scaled.
+4. Exported data is a release asset, never committed, and its checksum is.
+   Publishing refuses data that does not match.
+
+**Consequences.** (a) Hosting costs nothing, and no server can go down or be
+attacked. (b) New data needs an export and a new release by hand; page changes
+publish themselves. (c) The server stack stays in the repository, tested but
+not in use. (d) Anything that must accept input from visitors would need a
+server, and a new decision.

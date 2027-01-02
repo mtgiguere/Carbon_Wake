@@ -18,8 +18,9 @@ from carbon_atlas.reactivity.presets import (
     co2_from_disturbed_carbon,
     estimate_co2,
     estimate_range,
-    get_preset,
 )
+
+_CATALOG = {preset.key: preset for preset in PUBLISHED_PRESETS}
 
 
 def _named(
@@ -273,7 +274,7 @@ def test_sala_2021_encodes_the_verified_high_estimate():
     """Sala et al. 2021: 29.7% average remineralization efficiency (verified from
     the paper), aqueous-only (atmospheric fraction 'unknown'), no additionality
     credit. This is the dispute's quoted high anchor."""
-    p = get_preset("sala_2021")
+    p = _CATALOG["sala_2021"]
 
     assert p.remineralization_fraction == 0.297
     assert p.atmospheric_fraction is None
@@ -286,8 +287,8 @@ def test_atwood_2024_supplies_the_atmospheric_fraction_range():
     """Atwood et al. 2024 (the Sala group's follow-up) keeps Sala's disturbed-carbon
     flux and adds the verified 55-60% aqueous-to-atmosphere range, encoded as two
     presets so the range's ends stay citable."""
-    low = get_preset("atwood_2024_low")
-    high = get_preset("atwood_2024_high")
+    low = _CATALOG["atwood_2024_low"]
+    high = _CATALOG["atwood_2024_high"]
 
     assert low.remineralization_fraction == 0.297
     assert high.remineralization_fraction == 0.297
@@ -303,8 +304,8 @@ def test_hiddink_2023_presets_are_inferred_not_quoted():
     absolute figure. Our encodings — Sala's 29.7% divided by that factor — are
     therefore inferences and must say so via a derivation note. They also credit
     additionality, which is the substance of their critique."""
-    low = get_preset("hiddink_2023_low")
-    high = get_preset("hiddink_2023_high")
+    low = _CATALOG["hiddink_2023_low"]
+    high = _CATALOG["hiddink_2023_high"]
 
     assert math.isclose(low.remineralization_fraction, 0.297 / 1000, rel_tol=1e-12)
     assert math.isclose(high.remineralization_fraction, 0.297 / 100, rel_tol=1e-12)
@@ -318,19 +319,10 @@ def test_hiddink_2023_presets_are_inferred_not_quoted():
 
 
 def test_published_preset_keys_are_unique():
-    """Keys are lookup identities; a duplicate would make get_preset ambiguous."""
+    """Keys are lookup identities; a range end names its preset by key."""
     keys = [p.key for p in PUBLISHED_PRESETS]
 
     assert len(keys) == len(set(keys))
-
-
-def test_get_preset_unknown_key_raises_and_names_the_available_keys():
-    """A typo'd key must fail loudly AND helpfully — the error names what exists,
-    so the caller is not left guessing at the catalog."""
-    with pytest.raises(KeyError) as excinfo:
-        get_preset("sala_2020")
-
-    assert "sala_2021" in str(excinfo.value)
 
 
 def test_catalog_range_spans_the_published_dispute():

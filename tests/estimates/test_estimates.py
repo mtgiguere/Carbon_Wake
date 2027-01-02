@@ -22,7 +22,6 @@ from carbon_atlas.estimates import estimate_region_co2
 from carbon_atlas.reactivity.presets import (
     PUBLISHED_PRESETS,
     co2_from_disturbed_carbon,
-    get_preset,
 )
 
 _DISTURBED = DisturbedCarbon(mean_kg=1000.0, uncertainty_kg=100.0)
@@ -205,9 +204,8 @@ def test_means_and_uncertainties_take_the_reactivity_cores_own_path(mean, unc):
     )
 
     for entry in region.per_preset:
-        preset = get_preset(entry.preset.key)
-        assert entry.aqueous.mean_kg == co2_from_disturbed_carbon(mean, preset)
-        assert entry.aqueous.uncertainty_kg == co2_from_disturbed_carbon(unc, preset)
+        assert entry.aqueous.mean_kg == co2_from_disturbed_carbon(mean, entry.preset)
+        assert entry.aqueous.uncertainty_kg == co2_from_disturbed_carbon(unc, entry.preset)
 
 
 def test_area_caveats_add_displacement_and_the_cell_count_to_the_model_caveats():

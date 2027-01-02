@@ -29,7 +29,7 @@ delivery mechanism layered around it.
 
 ```
                     ┌─────────────────────────────────────────────┐
-   the map          │  Frontend — Mapbox GL JS (WebGL)            │  ← visual tests
+   the map          │  Frontend — MapLibre GL JS (WebGL)          │  ← visual tests
                     └───────────────▲─────────────────────────────┘
                                     │ JSON (overlay + preset estimates)
                     ┌───────────────┴─────────────────────────────┐
@@ -52,7 +52,7 @@ delivery mechanism layered around it.
 ```
 
 **The dependency arrow only points down.** The science core knows nothing about
-databases, HTTP, GeoPandas, or Mapbox. You can compute every CO2 estimate in the
+databases, HTTP, rasters, or the map. You can compute every CO2 estimate in the
 project with nothing installed but the standard library. This is what makes the
 scientifically-load-bearing code trivially testable and safe to extend.
 
@@ -65,8 +65,10 @@ The pure modules — `carbon_atlas.reactivity` (the disputed science),
 `carbon_atlas.carbon` (carbon quantities that never travel without their
 uncertainty), `carbon_atlas.overlap` (the effort↔carbon join, pure by
 sampler injection), `carbon_atlas.disturbance` (Sala's swept-volume chain
-with provenance-carrying gear profiles, ADR-0012), and
-`carbon_atlas.estimates` (CO2 with uncertainty, ranges attributed) — must
+with provenance-carrying gear profiles, ADR-0012),
+`carbon_atlas.estimates` (CO2 with uncertainty, ranges attributed),
+`carbon_atlas.footprint` (cumulative coverage), `carbon_atlas.anchors`
+(everyday units) and `carbon_atlas.zones` (wind-farm contrasts) — must
 never import:
 
 - a web framework (Django, DRF, FastAPI),
@@ -85,7 +87,7 @@ that *must* be correct (the disputed science) live entirely on the airtight side
 
 ## 4. Dependencies arrive with their module
 
-`pyproject.toml` starts with an **empty** runtime dependency list. We add a
+`pyproject.toml` started with an **empty** runtime dependency list. We add a
 dependency in the same PR as the first module that imports it, never speculatively.
 
 Consequences:
@@ -132,6 +134,7 @@ tests/
   carbon/                unit + property tests for the carbon-quantity pure core
   overlap/               join contract tests + the real-data end-to-end milestone test
   disturbance/           unit + property tests for the disturbed-carbon pure core
+  footprint/ anchors/ zones/   the same for the three newer pure modules
   estimates/             unit + property tests for CO2-with-uncertainty (pure)
   api/                   HTTP contract tests (shapes, errors, honesty labels) against a
                          schema.sql-initialized Django test DB on the same PostGIS server
@@ -140,21 +143,26 @@ tests/
                          a service container in CI) — the schema's constraints are the
                          behavior under test, so no database means FAIL, not skip
   etl/                   the runner end to end: real zip -> scoped overlap -> stored run
-  web/                   the map page: HTML/asset contract tests + the @visual pixel test
-                         (headless Chromium on SwiftShader; noise floor and signal both
-                         measured in-test, and the guard was RED-demoed — Blind spots B+C)
+  cli/ dataops/          the data commands and verified downloads, network injected
+  tools/                 the repo's own rules: CI configuration, push guard, these documents
+  web/                   the page in a real browser (headless Chromium on SwiftShader):
+                         pixels with noise floor and signal measured in-test (Blind
+                         spots B+C), what the map's colors and figures MEAN, the tour, and
+                         the static site held to the live API's answers
   fixtures/
     real/                small, committed, redistributable real-format samples
       gfw/               verbatim head of a real GFW fleet-daily CSV (see its README)
       diesing2021/       windowed copies of the real OC-density raster pair (README)
 ```
 
-Default `pytest` run excludes nothing by marker yet; as `integration`/`visual`
-suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
+`pytest` runs everything. The fast unit run is
+`pytest -m "not integration and not visual"`.
 
 ---
 
-## 7. Build order (mirrors PROJECT_SPEC "suggested build order")
+## 7. What is built, in the order it was built
+
+Numbers follow PROJECT_SPEC's "suggested build order".
 
 1. Reactivity presets (pure core) — done. The science, provable, first.
 2. Data-exploration spike — done (docs/DATA_SPIKE.md, ADR-0008): sources are
@@ -170,24 +178,22 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    polygons; docker-compose.yml provides the database); and
    **carbon_atlas.etl.run_overlap_etl** — one call from year zip to stored
    run, scoped to the carbon dataset's own WGS84 envelope.
-4. **Django + DRF API** ← we are here. Done: the read-only v1 endpoints
-   (ADR-0011) — preset catalog, run provenance, bbox-scoped trawled cells as
-   GeoJSON — as a thin layer whose views call the tested store over the raw
-   psycopg connection (no ORM models for ETL tables, no GeoDjango).
-   Including the estimate endpoint (`/api/runs/<id>/estimate/`): the region
-   CO2 estimate as a cited, attributed range with uncertainty, wrapped in
-   its own provenance — coverage disclosure (mapped vs unmapped hours), gear
+4. **Django + DRF API** — done. Read-only endpoints (ADR-0011), starting with
+   the preset catalog (`/api/presets/`) and run provenance (`/api/runs/`), as
+   a thin layer whose views call the tested store over the raw psycopg
+   connection (no ORM models for ETL tables, no GeoDjango). The estimate
+   endpoint (`/api/runs/<id>/estimate/`, with `?bbox=` for a visitor's own
+   box) serves CO2 as a cited, attributed range with uncertainty, wrapped in its own provenance — coverage disclosure (mapped vs unmapped hours), gear
    profiles with citations, and model caveats (ESTIMATE_CAVEATS). The pure
-   chain: store moments → `carbon_atlas.disturbance` → `carbon_atlas.estimates`.
-5. Django admin curation for sources/citations/confidence tiers.
-6. **Frontend map** ← we are here. The showcase/storytelling spike is done
-   (docs/SHOWCASE_SPIKE.md, 2026-08-26), the map stack is decided
-   (ADR-0015: MapLibre vendored, no-key basemap, no build system), and the
-   bulk data feed exists: `/api/runs/<id>/tiles/<z>/<x>/<y>.mvt` — MVT built
-   by PostGIS over the GiST index, carrying both sides of the join and a
-   `mapped` flag so "unmapped ≠ zero" is expressible in the style. Next:
-   the page itself — static overlay with SwiftShader pixel tests
-   (Blind spot B), then the preset slider and uncertainty display.
+   chain: the run's cells → `carbon_atlas.disturbance` → `carbon_atlas.estimates`.
+5. Django admin curation for sources/citations/confidence tiers — not built;
+   nothing has needed it.
+6. **Frontend map** — done (docs/SHOWCASE_SPIKE.md; ADR-0015: MapLibre
+   vendored, no-key basemap, no build system). `atlas.js` draws
+   `/api/runs/<id>/tiles/<z>/<x>/<y>.mvt`: MVT built by PostGIS over the GiST
+   index, carrying both sides of the join and a `mapped` flag so "unmapped ≠
+   zero" is expressible in the style. The panel opens on the CO2 range; a
+   slider steps through the presets, another through the years (ADR-0016).
 6b. **The cumulative footprint** (2026-09-08, ADR-0017): a coverage headline
    that needs no preset — per-cell Poisson footprints (the same primitives the
    CO2 chain uses, now in `carbon_atlas.disturbance`) unioned across years by
@@ -199,8 +205,8 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    precomputed 5 km ring; every run measured offline against farms
    commissioned before its year, per country (`carbon_atlas.zones` is the
    pure parser + contrast arithmetic; PostGIS does the apportioning); served
-   as GeoJSON + `/api/runs/<id>/zone-contrast/`; a toggleable, pixel-tested
-   layer and a per-country line on the panel.
+   as GeoJSON (`/api/zones/wind-farms/`) + `/api/runs/<id>/zone-contrast/`; a
+   toggleable, pixel-tested layer and a per-country line on the panel.
 6d. **Data operations as product code** (2026-09-10, RIGOR rule 7):
    `carbon_atlas.dataops` (Zenodo manifest, MD5 verification, verified
    downloads — pure by injection) and `carbon_atlas.cli` (`python -m
@@ -212,7 +218,7 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    key, and `/api/runs/<id>/cell/?cell=lat_index,lon_index` serves it with
    full provenance; 400 (broken key) and 404 (no recorded effort) stay
    distinct so the page can tell a bad link from an empty cell.
-6f. **Static export** (2026-12-31, docs/STATIC_SPIKE.md): `python -m
+6f. **Static export** (2026-12-31, ADR-0021, docs/STATIC_SPIKE.md): `python -m
    carbon_atlas export-static OUT` writes the atlas as plain files for a host
    with no server. JSON files are the API's own responses
    (`carbon_atlas.static_site`); `iter_static_tiles` builds a run's tiles in
@@ -226,13 +232,12 @@ suites grow, the fast unit run is `pytest -m "not integration and not visual"`.
    columns of hours per km2, both ends of the CO2 range to true scale, and
    the unmapped effort. Shown only at a bare address; any parameter is a deep
    link and opens the map. Reduced-motion visitors get no animation.
-7. **Docker Compose deployment** ← we are here. The production stack exists
-   and was first-run VERIFIED locally end to end (image built, Caddy → 
-   gunicorn → WhiteNoise → PostGIS, real data restored, map rendered):
-   Dockerfile (entrypoint applies schema + ANALYZE — a fresh restore without
-   statistics renders an empty map), docker-compose.prod.yml, Caddyfile
-   (automatic TLS), DEPLOY.md runbook with only executed steps, and CI
-   builds the image on every push. Remaining: a VM and DNS — owner-side.
+7. **Deployment.** The public atlas is the static export on GitHub Pages
+   (ADR-0021): a job of the CI workflow rebuilds the page on every merge to
+   main, after every other job has passed, and adds the exported data from a
+   release whose checksum is committed. The server stack is complete but not
+   in use: Dockerfile, docker-compose.prod.yml, Caddyfile and the DEPLOY.md
+   runbook, run end to end locally, and CI builds the image.
 8. (Later) Keycloak + contributor accounts.
 
 Each step is its own set of RED→GREEN cycles. We do not start a step until the

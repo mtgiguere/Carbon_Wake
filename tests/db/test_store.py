@@ -20,8 +20,8 @@ from carbon_atlas.db.store import (
     get_run,
     list_runs,
     load_overlap,
+    overlap_intersecting,
     store_overlap,
-    trawled_cells_intersecting,
 )
 from carbon_atlas.effort.grid import GridCell
 from carbon_atlas.overlap import OverlapResult, TrawledCell
@@ -221,15 +221,14 @@ def test_the_total_hours_column_is_generated_and_cannot_drift(conn):
 
 def test_spatial_query_finds_the_cells_a_bbox_intersects(conn):
     """The stored geometry does real spatial work: a bbox strictly inside one
-    cell returns exactly that trawled cell — the seed of every future map-tile
-    and region query."""
+    cell returns exactly that cell, with its hours and carbon as stored."""
     run_id = _store(conn)
 
-    hits = trawled_cells_intersecting(
+    hits = overlap_intersecting(
         conn, run_id, lat_min=53.902, lat_max=53.908, lon_min=7.643, lon_max=7.647
     )
 
-    assert hits == (_RESULT.trawled[0],)
+    assert hits == OverlapResult(trawled=(_RESULT.trawled[0],), unmapped_effort={})
 
 
 def test_a_real_years_overlap_stores_and_summarizes_correctly(conn):
@@ -283,8 +282,6 @@ def test_the_overlap_intersecting_a_bbox_carries_both_sides(conn):
     """IDEAS.md #1: an area estimate needs the mapped cells AND the unmapped
     effort inside the box (unmapped hours are excluded from the estimate but
     must be disclosed). The far dredge-only cell falls outside this box."""
-    from carbon_atlas.db.store import overlap_intersecting
-
     run_id = _store(conn)
 
     inside = overlap_intersecting(

@@ -49,10 +49,12 @@ window.AtlasCells = (function () {
     });
   }
 
+  // A cell's hours over all gears.
   function hoursOf(cell) {
     return Object.keys(cell.byGear).reduce(function (sum, g) { return sum + cell.byGear[g]; }, 0);
   }
 
+  // The true area of a 0.01-degree cell, by its latitude (GridCell.area_m2).
   function areaM2(lat) {
     var rad = Math.PI / 180;
     return EARTH_RADIUS_M * EARTH_RADIUS_M * (0.01 * rad) *
@@ -71,6 +73,7 @@ window.AtlasCells = (function () {
     }, 0);
   }
 
+  // The 1-degree block a cell is stored in, named by its south-west corner.
   function blockName(lat, lon) { return Math.floor(lat / 100) + "/" + Math.floor(lon / 100); }
 
   // `load` answers a path under api/ with a promise: `load.json(path)` for a

@@ -419,36 +419,6 @@ def overlap_intersecting(
     return OverlapResult(trawled=trawled, unmapped_effort=unmapped)
 
 
-def trawled_cells_intersecting(
-    conn: psycopg.Connection,
-    run_id: int,
-    *,
-    lat_min: float,
-    lat_max: float,
-    lon_min: float,
-    lon_max: float,
-) -> tuple[TrawledCell, ...]:
-    """The run's mapped cells whose polygons intersect a WGS84 bbox — the seed
-    of every future map-tile and region query, answered by the GiST index."""
-    rows = conn.execute(
-        "SELECT lat_index, lon_index, fishing_hours_trawlers, fishing_hours_dredge_fishing,"
-        " oc_density_mean, oc_density_uncertainty"
-        " FROM overlap_cell"
-        " WHERE run_id = %s AND oc_density_mean IS NOT NULL"
-        " AND ST_Intersects(geom, ST_MakeEnvelope(%s, %s, %s, %s, 4326))"
-        " ORDER BY lat_index, lon_index",
-        (run_id, lon_min, lat_min, lon_max, lat_max),
-    ).fetchall()
-    return tuple(
-        TrawledCell(
-            cell=GridCell(lat_index=lat, lon_index=lon),
-            fishing_hours_by_gear=_by_gear(trawl_hours, dredge_hours),
-            carbon=CarbonDensity(mean=mean, uncertainty=uncertainty),
-        )
-        for lat, lon, trawl_hours, dredge_hours, mean, uncertainty in rows
-    )
-
-
 # ---------------------------------------------------------------------------
 # The cross-year view and the footprint summary (ADR-0017)
 # ---------------------------------------------------------------------------

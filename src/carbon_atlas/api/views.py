@@ -24,7 +24,6 @@ from carbon_atlas.db.store import (
     load_overlap,
     load_zone_contrast,
     overlap_intersecting,
-    trawled_cells_intersecting,
 )
 from carbon_atlas.disturbance import gear_profiles_for_year
 from carbon_atlas.effort.gears import EFFORT_LAYER_LABEL
@@ -37,7 +36,6 @@ from carbon_atlas.estimates import (
     estimate_region_co2,
 )
 from carbon_atlas.footprint import FOOTPRINT_CAVEATS, FOOTPRINT_METHOD, FootprintBracket
-from carbon_atlas.overlap import TrawledCell
 from carbon_atlas.reactivity.presets import PUBLISHED_PRESETS
 from carbon_atlas.zones import EMODNET_WINDFARMS_SOURCE, ZONE_CAVEATS, zone_contrast
 
@@ -58,6 +56,7 @@ class PresetCatalogView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        """The whole catalog, in its published order."""
         return Response({"presets": [asdict(preset) for preset in PUBLISHED_PRESETS]})
 
 
@@ -69,16 +68,14 @@ class RunListView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        """Every stored run."""
         return Response({"runs": [asdict(run) for run in list_runs(_store_connection())]})
 
 
-def _parse_bbox(request: Request) -> BoundingBox:
-    """The ``bbox`` query param (lon_min,lat_min,lon_max,lat_max) as a
-    BoundingBox — refused with a 400, never guessed, when absent, of the
+def _parse_bbox(raw: str) -> BoundingBox:
+    """A ``bbox`` query value (lon_min,lat_min,lon_max,lat_max) as a
+    BoundingBox — refused with a 400, never guessed, when empty, of the
     wrong arity, non-numeric, or inverted."""
-    raw = request.query_params.get("bbox")
-    if raw is None:
-        raise ParseError("missing required query parameter bbox=lon_min,lat_min,lon_max,lat_max")
     parts = raw.split(",")
     if len(parts) != 4:
         raise ParseError(f"bbox must be 4 comma-separated numbers; got {raw!r}")
@@ -89,63 +86,13 @@ def _parse_bbox(request: Request) -> BoundingBox:
         raise ParseError(f"invalid bbox {raw!r}: {exc}") from exc
 
 
-def _feature(trawled: TrawledCell) -> dict:
-    """One trawled cell as a GeoJSON Feature: the true cell polygon (closed
-    ring on the 0.01-degree corners), hours per gear class and totalled, and
-    the FULL carbon pair."""
-    cell = trawled.cell
-    lon0, lat0 = cell.lon_index / 100, cell.lat_index / 100
-    lon1, lat1 = (cell.lon_index + 1) / 100, (cell.lat_index + 1) / 100
-    return {
-        "type": "Feature",
-        "geometry": {
-            "type": "Polygon",
-            "coordinates": [[[lon0, lat0], [lon1, lat0], [lon1, lat1], [lon0, lat1], [lon0, lat0]]],
-        },
-        "properties": {
-            "fishing_hours": trawled.total_fishing_hours,
-            "fishing_hours_by_gear": trawled.fishing_hours_by_gear,
-            "oc_density": {
-                "mean": trawled.carbon.mean,
-                "uncertainty": trawled.carbon.uncertainty,
-            },
-        },
-    }
-
-
-class RunCellsView(APIView):
-    """A run's trawled cells intersecting a bbox, as GeoJSON."""
-
-    def get(self, request: Request, run_id: int) -> Response:
-        conn = _store_connection()
-        bbox = _parse_bbox(request)
-        try:
-            get_run(conn, run_id)
-        except KeyError as exc:
-            raise NotFound(str(exc)) from exc
-        cells = trawled_cells_intersecting(
-            conn,
-            run_id,
-            lat_min=bbox.lat_min,
-            lat_max=bbox.lat_max,
-            lon_min=bbox.lon_min,
-            lon_max=bbox.lon_max,
-        )
-        return Response(
-            {
-                "type": "FeatureCollection",
-                "count": len(cells),
-                "features": [_feature(cell) for cell in cells],
-            }
-        )
-
-
 class RunCellView(APIView):
     """One cell of a run with its full provenance — what a shared cell link
     opens (IDEAS.md #7). Unmapped carbon is null, never zero, and a cell
     without recorded effort is a 404 that says what the absence means."""
 
     def get(self, request: Request, run_id: int) -> Response:
+        """The cell named by ``?cell=lat_index,lon_index``."""
         conn = _store_connection()
         try:
             cell = cell_from_key(request.query_params.get("cell", ""))
@@ -191,6 +138,7 @@ class RunCellView(APIView):
 
 
 def _co2_payload(quantity: CO2Quantity | None) -> dict | None:
+    """A CO2 mass with its uncertainty; None, never zero, when unquantified."""
     if quantity is None:
         return None
     return {"mean_kg": quantity.mean_kg, "uncertainty_kg": quantity.uncertainty_kg}
@@ -220,6 +168,7 @@ class RunEstimateView(APIView):
     """
 
     def get(self, request: Request, run_id: int) -> Response:
+        """The region estimate, or with ``?bbox=`` the one for that box."""
         conn = _store_connection()
         try:
             run = get_run(conn, run_id)
@@ -230,7 +179,7 @@ class RunEstimateView(APIView):
         # An optional bbox scopes the estimate to the visitor's own box
         # (IDEAS.md #1): same pure chain, over the cells the box intersects,
         # with the box's own coverage disclosure and caveats.
-        bbox = _parse_bbox(request) if "bbox" in request.query_params else None
+        bbox = _parse_bbox(request.query_params["bbox"]) if "bbox" in request.query_params else None
         if bbox is None:
             result = load_overlap(conn, run_id)
             coverage = {
@@ -314,6 +263,7 @@ class RunTilesView(APIView):
     """
 
     def get(self, request: Request, run_id: int, z: int, x: int, y: int) -> Response:
+        """The tile at ``z/x/y``, as MVT bytes."""
         if z > 22 or x >= 2**z or y >= 2**z:
             raise ParseError(f"no such tile: z={z}, x={x}, y={y} (0 <= x,y < 2^z, z <= 22)")
         conn = _store_connection()
@@ -326,6 +276,7 @@ class RunTilesView(APIView):
 
 
 def _bracket_payload(bracket: FootprintBracket) -> dict:
+    """A footprint's three areas, always served together."""
     return {
         "lower_m2": bracket.lower_m2,
         "poisson_m2": bracket.poisson_m2,
@@ -342,6 +293,7 @@ class FootprintView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        """The newest stored summary."""
         record = latest_footprint_summary(_store_connection())
         if record is None:
             raise NotFound("no cumulative footprint has been computed for this database yet")
@@ -381,6 +333,7 @@ class WindFarmZonesView(APIView):
     source, and the license, per feature. No zones is an empty collection."""
 
     def get(self, request: Request) -> Response:
+        """Every stored zone."""
         zones = list_wind_farm_zones(_store_connection())
         return Response(
             {
@@ -447,6 +400,7 @@ class RunZoneContrastView(APIView):
     yet is a 404, never a zero."""
 
     def get(self, request: Request, run_id: int) -> Response:
+        """The run's stored measurement, with totals over its countries."""
         conn = _store_connection()
         try:
             run = get_run(conn, run_id)
@@ -487,6 +441,7 @@ class AtlasPageView(TemplateView):
     template_name = "atlas.html"
 
     def get_context_data(self, **kwargs) -> dict:
+        """Adds the effort layer's label, so the page cannot word it differently."""
         context = super().get_context_data(**kwargs)
         context["effort_layer_label"] = EFFORT_LAYER_LABEL
         return context

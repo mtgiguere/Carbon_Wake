@@ -7,14 +7,8 @@ name: Publish the static atlas
 # a release download, never in git history. To publish new data, see
 # DEPLOY.md "The free static site".
 on:
-  push:
-    branches: [main]
-    paths:
-      - src/**
-      - pyproject.toml
-      - .github/workflows/pages.yml
-      - .github/site-data.sha256
-  workflow_dispatch:
+  workflow_call:      # from ci.yml, once every gate has passed on main
+  workflow_dispatch:  # by hand, to publish again
 
 permissions:
   contents: read
@@ -42,7 +36,7 @@ jobs:
 
       - name: Build the page
         run: |
-          pip install .
+          pip install . -c constraints.txt
           python -m carbon_atlas export-static site --page-only
 
       - name: Add the exported data, verified against the committed checksum

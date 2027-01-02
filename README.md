@@ -32,48 +32,42 @@ up cold in two years and extend without fear.** In priority order:
    estimates and their range. It never launders a disputed figure into a
    confident one.
 
-## Status (2026-08-24)
+## What it does
 
-The full data spine is working end to end for the v1 region (North Sea):
-a year of real Global Fishing Watch effort joins real Diesing 2021 seafloor
-carbon in PostGIS, and a read-only API serves the overlap plus the disputed
-CO2 estimate as a **cited, attributed range with uncertainty** — for 2012,
-spanning the published 1000× disagreement (Hiddink to Sala), with the model's
-caveats embedded in every payload.
+For the North Sea, 2012 to 2024, the atlas joins Global Fishing Watch's
+satellite-tracked trawling effort to Diesing 2021's map of seafloor organic
+carbon, and shows:
 
-**Scientific status:** the retrospective's saturation flaw is fixed
-(ADR-0014: Poisson footprint bound; the naive model had overstated 2012
-disturbed carbon 3.41×). Remaining limitations — fleet-average gear widths,
-midwater contamination of the GFW trawler class, uncertainty as a stated
-propagation convention rather than a CI, thin 2012 AIS coverage — are listed
-in `docs/SCIENCE_BASIS.md` ("Known limitations") and served inside every
-estimate payload. See `docs/RIGOR.md` before citing any number.
+- **The disputed CO2 figure as a range**, never one number: each published
+  reading with its citation, its uncertainty, and the model's caveats.
+- **What is unknown.** Trawled seabed with no carbon value is drawn grey and
+  left out of the estimate, and the atlas says how much of it there is.
+- **Every year since 2012**, and how much of the mapped seabed has been trawled
+  at least once, as a bracket with both biases stated (ADR-0017).
+- **Your own area.** Draw a box for that area's range, or click one cell and
+  share a link to it.
+- **Offshore wind farms**, and the trawling inside them against around them, per
+  country and year (ADR-0018).
 
-**2026-09-08:** the map, preset slider, year axis, and production stack are
-in; the 2013–2023 backfill is loading; the panel now anchors both ends of the
-range in everyday units (car-years, EPA factor) and carries the cumulative
-footprint — "fraction of the mapped seabed trawled at least once since 2012"
-as a bracket with both biases stated (ADR-0017). **2026-09-10:** offshore
-wind farms (EMODnet, CC-BY 4.0) as reference zones, with the trawl-density
-contrast inside vs around them measured per country and per year (ADR-0018)
-— near-total where fishing is excluded (BE/DE/DK/NL ratios 0.01–0.13 in
-2024); the UK's 2024 ratio of 0.81 is a single-year outlier against 0.10–0.48
-in 2021–2023, cause unresolved.
-Visitors can now draw their own box and get that area's cited range, with the
-displacement caveat and the cell count it rests on (IDEAS #1). **2026-09-14:**
-all thirteen years 2012–2024 are loaded (the last three via
-`python -m carbon_atlas backfill`); the cumulative footprint reads floor
-52.9 %, union 61.7 %, ceiling 65.2 % of the mapped seabed. **2026-12-31:** every cell has a shareable link
-(`/?cell=5390,764&year=2024`) that opens it with its numbers and sources
-(IDEAS #7). The atlas also runs with
-no server at all, as plain files on GitHub Pages (docs/STATIC_SPIKE.md).
+The public atlas is plain files on GitHub Pages, exported from the full stack
+here: PostGIS, Django, and MapLibre (ADR-0021).
+
+**Before citing any number,** read the current scientific status in
+[`docs/RIGOR.md`](docs/RIGOR.md) and "Known limitations" in
+[`docs/SCIENCE_BASIS.md`](docs/SCIENCE_BASIS.md). The limits include fleet-average
+gear widths, midwater trawlers counted in the effort, thin early satellite
+coverage, and uncertainty that is a stated convention, not a confidence
+interval. They are also served inside every estimate.
+
+**Data licenses:** fishing effort is CC BY-NC 4.0 (non-commercial use only);
+carbon and wind farms are CC BY 4.0.
 
 ## Getting started (dev)
 
 ```sh
 py -3.12 -m venv .venv
-./.venv/Scripts/python.exe -m pip install -e ".[dev]"   # Windows
-# source .venv/bin/activate  &&  pip install -e ".[dev]" # POSIX
+./.venv/Scripts/python.exe -m pip install -e ".[dev]" -c constraints.txt   # Windows
+# source .venv/bin/activate  &&  pip install -e ".[dev]" -c constraints.txt # POSIX
 playwright install chromium   # for the visual (pixel) tests
 docker compose up -d          # PostGIS on localhost:5434
 pytest
@@ -91,6 +85,4 @@ To look at the map (after a year has been loaded):
 python manage.py runserver    # then open http://localhost:8000/
 ```
 
-Dependencies are added **only when the module that needs them is built** — so a
-fresh checkout at this stage installs just the test toolchain. See
-`docs/ARCHITECTURE.md` for why.
+The checks every change must pass are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
